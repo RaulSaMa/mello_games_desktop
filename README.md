@@ -53,7 +53,7 @@ Casos en los que no se actualiza solo:
 
 ## Uso
 
-1. Ejecuta `MelloIncrementales.exe`. La primera vez crea `MelloIncrementales.ini` con los valores por defecto.
+1. Ejecuta `MelloIncrementales.exe`. La primera vez crea `MelloIncrementales.ini` con los valores por defecto. Si en la carpeta de juegos no hay `Pasados.txt`, también lo crea vacío.
 2. Elige la carpeta de tus juegos de una de estas dos formas:
    - desde **⚙ Ajustes → Biblioteca** (la rueda de abajo a la derecha): se guarda en el `.ini` y el listado se recarga al momento;
    - escribiéndola en `CarpetaJuegos` del `.ini`, por ejemplo `CarpetaJuegos=D:\Juegos\Pendientes`, y volviendo a abrir el programa.

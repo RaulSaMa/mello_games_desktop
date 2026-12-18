@@ -333,6 +333,7 @@ public static class App
         try { string old = Path.Combine(AppDir, "MelloIncrementales.old.exe"); if (File.Exists(old)) { File.Delete(old); Log("INFO", "Actualización completada (v" + AppVersion + ")"); } }
         catch (Exception ex) { Warn("No pude borrar MelloIncrementales.old.exe: " + ex.Message); }
         InitUpdater();
+        EnsurePasados();
         LoadDb();
         // En cada arranque se reintenta buscar la imagen de los que no la tienen (y así quedan en el log)
         foreach (var g in db.Games.Values) if (g.Img == null) g.ImageTried = false;
@@ -508,6 +509,19 @@ public static class App
         cfg.SetIniValue(AppDir, "CarpetaJuegos", dir);
         SetRoot(dir);
         exeNamesCache.Clear();
+        EnsurePasados();
+    }
+
+    // Si no existe el archivo de pasados, se crea vacío (solo si su carpeta existe: no inventamos rutas).
+    static void EnsurePasados()
+    {
+        try {
+            if (File.Exists(PasadosPath)) return;
+            string dir = Path.GetDirectoryName(PasadosPath);
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) { Warn("No creo " + PasadosPath + ": su carpeta no existe"); return; }
+            File.WriteAllText(PasadosPath, "", new UTF8Encoding(false));
+            Log("INFO", "Creado el archivo de pasados vacío: " + PasadosPath);
+        } catch (Exception ex) { Error("No pude crear el archivo de pasados " + PasadosPath + ": " + ex.Message); }
     }
 
     static object PickGamesFolder()
@@ -551,7 +565,7 @@ public static class App
         cfg.SetIniValue(AppDir, Config.IniKeys[key], stored);
         Log("INFO", "Ajuste cambiado desde la app: " + Config.IniKeys[key] + "=" + stored);
 
-        if (key == "archivopasados") SetRoot(cfg.GamesFolder);
+        if (key == "archivopasados") { SetRoot(cfg.GamesFolder); EnsurePasados(); }
         if (cfg.SteamCountry != oldCountry || cfg.SteamLanguage != oldLang) { // las fichas guardadas están en otro idioma/país
             try { foreach (var f in Directory.GetFiles(Path.Combine(DataDir, "info"), "*.json")) File.Delete(f); } catch { }
         }
