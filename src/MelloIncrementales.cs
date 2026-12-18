@@ -729,6 +729,11 @@ public static class App
                     Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Serialize(result)));
                     return;
                 }
+                if (path == "/api/suggest") { // red: fuera del candado
+                    result = SteamSuggest(Arg(args, "term"));
+                    Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Serialize(result)));
+                    return;
+                }
                 if (path == "/api/pickfolder") { // el diálogo puede tardar: fuera del candado
                     result = PickGamesFolder();
                     Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Serialize(result)));
@@ -760,6 +765,7 @@ public static class App
                         case "/api/reload": Scan(); result = State(); break;
                         case "/api/launch": result = Launch(Arg(args, "id")); break;
                         case "/api/done": result = MarkDone(Arg(args, "id")); break;
+                        case "/api/addpassed": result = AddPassed(Arg(args, "title"), Arg(args, "appid")); break;
                         case "/api/image": result = FetchImage(Arg(args, "id"), Arg(args, "passed") == "1", Arg(args, "force") == "1"); break;
                         default: Send(stream, 404, "text/plain", Encoding.UTF8.GetBytes("404")); return;
                     }
@@ -821,6 +827,53 @@ public static class App
     {
         if (!File.Exists(PasadosPath)) return new List<string>();
         return File.ReadAllLines(PasadosPath, Encoding.UTF8).Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+    }
+
+    static void AppendPasado(string title)
+    {
+        string text = File.Exists(PasadosPath) ? File.ReadAllText(PasadosPath, Encoding.UTF8) : "";
+        string prefix = text.Length > 0 && !text.EndsWith("\n") ? "\r\n" : "";
+        File.AppendAllText(PasadosPath, prefix + title + "\r\n", new UTF8Encoding(false));
+    }
+
+    static bool SameTitle(string a, string b)
+    {
+        string na = Norm(a), nb = Norm(b);
+        return na != "" ? na == nb : string.Equals((a ?? "").Trim(), (b ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Añadir a mano un juego pasado (botón ◇+ de la sección Pasados).
+    static object AddPassed(string title, string appId)
+    {
+        title = Regex.Replace(title ?? "", @"[\r\n\t]+", " ").Trim();
+        if (title.Length == 0) return new { ok = false, error = "Escribe el nombre del juego" };
+        if (title.Length > 120) return new { ok = false, error = "Nombre demasiado largo" };
+        if (!string.IsNullOrEmpty(appId) && !Regex.IsMatch(appId, @"^\d{1,10}$")) appId = null;
+        if (ReadPasados().Any(t => SameTitle(t, title))) return new { ok = false, error = "\"" + title + "\" ya está en pasados" };
+
+        AppendPasado(title);
+        // Si se eligió de las sugerencias de Steam, ya sabemos su AppID: portada y ficha exactas
+        db.Passed[Norm(title)] = new PassedEntry { AppId = string.IsNullOrEmpty(appId) ? null : appId, ImageTried = false };
+        SaveDb();
+        Log("INFO", "Añadido a pasados a mano: " + title + (string.IsNullOrEmpty(appId) ? "" : " (AppID " + appId + ")"));
+        return new { ok = true, title, state = State() };
+    }
+
+    // Sugerencias para el buscador del botón ◇+ (tienda de Steam).
+    static object SteamSuggest(string term)
+    {
+        term = (term ?? "").Trim();
+        if (term.Length < 2) return new { items = new object[0] };
+        try {
+            var res = GetJson("https://store.steampowered.com/api/storesearch/?cc=" + cfg.SteamCountry + "&l=english&term=" + Uri.EscapeDataString(term));
+            var items = res.ContainsKey("items") ? res["items"] as object[] : null;
+            var list = (items ?? new object[0]).Cast<Dictionary<string, object>>()
+                .Where(i => !Regex.IsMatch((string)i["name"], @"\b(Soundtrack|OST|Supporter)\b", RegexOptions.IgnoreCase))
+                .Take(6).Select(i => new { id = Convert.ToString(i["id"]), name = i["name"] as string, img = i.ContainsKey("tiny_image") ? i["tiny_image"] as string : null })
+                .ToArray();
+            var pasados = ReadPasados();
+            return new { items = list.Select(i => new { i.id, i.name, i.img, passed = pasados.Any(t => SameTitle(t, i.name)) }).ToArray() };
+        } catch (Exception ex) { Warn("Sugerencias de Steam para \"" + term + "\": " + ex.Message); return new { items = new object[0] }; }
     }
 
     static string Norm(string s) { return Regex.Replace((s ?? "").ToLowerInvariant(), "[^a-z0-9]", ""); }
@@ -1112,9 +1165,7 @@ public static class App
         }
         Log("INFO", "[" + id + "] Marcado como pasado (" + cfg.OnPassed + ")");
 
-        string text = File.Exists(PasadosPath) ? File.ReadAllText(PasadosPath, Encoding.UTF8) : "";
-        string prefix = text.Length > 0 && !text.EndsWith("\n") ? "\r\n" : "";
-        File.AppendAllText(PasadosPath, prefix + g.Title + "\r\n", new UTF8Encoding(false));
+        AppendPasado(g.Title);
         db.Passed[Norm(g.Title)] = new PassedEntry { AppId = g.AppId, Img = g.Img, ImageTried = !string.IsNullOrEmpty(g.Img) };
         db.Games.Remove(id);
         exeNamesCache.Remove(id);

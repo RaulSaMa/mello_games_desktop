@@ -129,6 +129,29 @@
   #lightbox.show{display:grid; animation:fadein .2s}
   #lightbox img{max-width:92vw; max-height:90vh; border-radius:12px; box-shadow:0 30px 80px #000}
 
+  /* ---- Añadir pasado (rombo +) ---- */
+  h2.second{position:relative; z-index:5}
+  .addp{all:unset; cursor:pointer; width:22px; height:22px; margin-left:4px; align-self:center; display:grid; place-items:center;
+    border:1.5px solid #ffffff55; border-radius:5px; transform:rotate(45deg); transition:.2s; color:#d1d1d6}
+  .addp span{transform:rotate(-45deg); font-size:17px; font-weight:600; line-height:1; margin-top:-1px}
+  .addp:hover, .addp.on{border-color:var(--ok); color:var(--ok); background:#66d19e1a; box-shadow:0 0 14px #66d19e55; transform:rotate(135deg)}
+  .addp:hover span, .addp.on span{transform:rotate(-135deg)}
+  .addbox{position:absolute; left:0; top:calc(100% + 10px); width:min(460px,90vw); padding:12px; border-radius:16px; font-size:14px; font-weight:400;
+    background:#151517f7; border:1px solid #ffffff22; box-shadow:0 30px 80px #000d; backdrop-filter:blur(24px);
+    display:flex; flex-direction:column; gap:8px; opacity:0; transform:translateY(-6px); pointer-events:none; transition:.2s}
+  .addbox.show{opacity:1; transform:none; pointer-events:auto}
+  #addInput{font:inherit; font-size:15px; color:var(--text); padding:11px 14px; border-radius:10px; background:#0009; border:1px solid #ffffff2a; outline:none}
+  #addInput:focus{border-color:var(--ok)}
+  #addSug{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px}
+  #addSug li{display:flex; align-items:center; gap:12px; padding:6px 8px; border-radius:10px; cursor:pointer}
+  #addSug li img{width:92px; height:34px; object-fit:cover; border-radius:5px; background:#222; flex:none}
+  #addSug li .nm{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  #addSug li em{font-style:normal; font-size:11px; color:var(--muted)}
+  #addSug li.sel, #addSug li:hover{background:#ffffff14}
+  #addSug li.typed .nm{color:#c7c7cc}
+  #addSug li.dis{opacity:.45; cursor:default}
+  .addbox small{color:var(--muted); font-size:11.5px}
+
   /* ---- Actualización ---- */
   .updwrap{grid-column:1; justify-self:start; position:relative}
   #update{display:none; align-items:center; gap:8px; background:var(--ok); color:#04140b; border-color:transparent; animation:updglow 2.4s ease-in-out infinite}
@@ -237,7 +260,14 @@
     <section id="playing"></section>
     <h2>Pendientes <span class="count" id="cPend">·</span></h2>
     <div class="grid" id="pending"></div>
-    <h2 class="second">Pasados <span class="count" id="cPass">·</span></h2>
+    <h2 class="second">Pasados <span class="count" id="cPass">·</span>
+      <button class="addp" id="addPassed" title="Añadir un juego pasado"><span>+</span></button>
+      <div class="addbox" id="addBox">
+        <input id="addInput" placeholder="¿Qué juego te has pasado?" autocomplete="off" spellcheck="false" maxlength="120">
+        <ul id="addSug"></ul>
+        <small>↑↓ para elegir · Enter para añadir · Esc para cerrar</small>
+      </div>
+    </h2>
     <div class="grid" id="passed"></div>
   </main>
 </div>
@@ -691,6 +721,53 @@ const addJunk = () => { const v = S("#sJunkNew").value.trim().replace(/[\\/|]/g,
   S("#sJunkNew").value = ""; save("archivosbasura", junk.join("|")); };
 S("#sJunkAdd").onclick = addJunk;
 S("#sJunkNew").onkeydown = e => { if(e.key === "Enter") addJunk(); };
+
+// ---------- Añadir un juego pasado (rombo +) ----------
+// Sugiere juegos de Steam mientras escribes: si eliges uno se guarda con su nombre y AppID exactos;
+// si no, se añade tal cual y la portada se busca como con el resto.
+let sug = [], sugSel = 0, sugTimer = null, sugSeq = 0;
+function openAdd(){ $("#addBox").classList.add("show"); $("#addPassed").classList.add("on"); $("#addInput").value = ""; drawSug([]); setTimeout(() => $("#addInput").focus(), 50); }
+function closeAdd(){ $("#addBox").classList.remove("show"); $("#addPassed").classList.remove("on"); }
+function drawSug(items){
+  const typed = $("#addInput").value.trim();
+  sug = typed ? [{typed:true, name:typed}, ...items] : [];
+  if(sugSel >= sug.length) sugSel = 0;
+  $("#addSug").innerHTML = sug.map((s,i) => s.typed
+    ? `<li class="typed ${i===sugSel?"sel":""}" data-i="${i}"><img alt=""><span class="nm">➕ Añadir «${esc(s.name)}» tal cual</span></li>`
+    : `<li class="${i===sugSel?"sel":""} ${s.passed?"dis":""}" data-i="${i}"><img src="${esc(s.img||"")}" alt=""><span class="nm">${esc(s.name)}</span>${s.passed?"<em>ya en pasados</em>":"<em>Steam</em>"}</li>`).join("");
+}
+$("#addPassed").onclick = e => { e.stopPropagation(); $("#addBox").classList.contains("show") ? closeAdd() : openAdd(); };
+$("#addBox").onclick = e => e.stopPropagation();
+document.addEventListener("click", closeAdd);
+const normT = s => (s||"").toLowerCase().replace(/[^a-z0-9]/g, "");
+$("#addInput").oninput = () => {
+  clearTimeout(sugTimer); sugSel = 0; drawSug(sug.filter(s => !s.typed));
+  const term = $("#addInput").value.trim(), seq = ++sugSeq;
+  if(term.length < 2){ drawSug([]); return; }
+  sugTimer = setTimeout(async () => {
+    const r = await api("/api/suggest", {term}).catch(() => ({items:[]}));
+    if(seq !== sugSeq) return;                      // llegó tarde: ya se escribió otra cosa
+    // Preseleccionada solo la sugerencia que coincide exactamente; si no, «tal cual» (Enter nunca añade otro juego por error)
+    const exact = r.items.findIndex(i => !i.passed && normT(i.name) === normT(term));
+    sugSel = exact >= 0 ? exact + 1 : 0; drawSug(r.items);
+  }, 300);
+};
+$("#addInput").onkeydown = e => {
+  if(e.key === "ArrowDown" || e.key === "ArrowUp"){ e.preventDefault(); if(!sug.length) return;
+    sugSel = (sugSel + (e.key === "ArrowDown" ? 1 : -1) + sug.length) % sug.length; drawSug(sug.filter(s => !s.typed)); }
+  else if(e.key === "Enter"){ e.preventDefault(); if(sug[sugSel]) addPassed(sug[sugSel]); }
+  else if(e.key === "Escape"){ e.stopPropagation(); closeAdd(); }
+};
+$("#addSug").onclick = e => { const li = e.target.closest("li"); if(li) addPassed(sug[+li.dataset.i]); };
+
+async function addPassed(s){
+  if(!s || s.passed) return;
+  const r = await api("/api/addpassed", {title: s.name, appid: s.typed ? "" : s.id}).catch(() => ({error:"Sin conexión"}));
+  if(!r.ok){ toast(r.error, true); return; }
+  closeAdd();
+  state = r.state; render(r.title); fillImages();   // la portada se descarga sola
+  toast(`🏆 ${r.title} añadido a pasados`);
+}
 
 // ---------- Actualización (solo aparece si el programa está en un clon de git y hay commits nuevos) ----------
 let updating = false;

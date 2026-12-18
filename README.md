@@ -9,6 +9,7 @@ Lanzador de escritorio para Windows para la biblioteca de juegos pendientes. Cad
 - **Jugando.** Arriba se muestra el último juego que has abierto, con un indicador si sigue en marcha.
 - **Ficha.** Descripción, géneros, precio, recomendaciones y capturas de Steam.
 - **Pasado.** Se marca con doble clic: el primero pide confirmación con «¿Seguro?». Añade el título a `Pasados.txt` y, según la configuración, envía la carpeta a la papelera, la borra o la deja donde está.
+- **Añadir pasados a mano.** El botón **◇+** junto a «Pasados» abre un buscador con sugerencias de Steam (con miniatura). Si eliges una, se añade con su nombre y AppID exactos; si no, se añade tal como lo escribiste. En los dos casos, la portada y la ficha se completan solas.
 - **Recargar.** Detecta las carpetas nuevas y las limpia:
   - quita sufijos de webs de descarga del nombre;
   - borra los archivos `.url` y otros archivos de publicidad;
