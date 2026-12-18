@@ -1039,7 +1039,7 @@ function render(newPassedTitle){
   const want = state.wanted || [];
   document.body.classList.toggle("nowanted", state.showWanted === false);
   syncList($("#wanted"), want, wantedTile);
-  $("#wanted").appendChild(addTile);   // la caja ＋ siempre al final
+  if(!want.length) $("#wanted").appendChild(addTile);   // la caja ＋ solo con la lista vacía; con juegos, el rombo + del título
   $("#cWant").textContent = want.length;
   if(!pend.length) $("#pending").innerHTML = `<p class="empty">No hay juegos instalados en tus carpetas.</p>`;
   $("#cPend").textContent = state.pending.length; $("#cPass").textContent = state.passed.length;
