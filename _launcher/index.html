@@ -24,8 +24,6 @@
   header{flex:none; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:18px 40px 10px}
   h1{grid-column:2; margin:0; font-size:24px; font-weight:600; letter-spacing:8px; text-transform:uppercase; text-align:center}
   #reload{grid-column:3; justify-self:end}
-  #folder{position:fixed; right:22px; bottom:18px; z-index:20; width:42px; height:42px; padding:0; display:grid; place-items:center; font-size:18px; opacity:.55}
-  #folder:hover{opacity:1}
   .btn{border:1px solid #ffffff1f; border-radius:999px; padding:9px 18px; font-weight:600; font-size:14px; font-family:inherit; cursor:pointer;
     color:var(--text); background:#1c1c1ecc; backdrop-filter:blur(10px); transition:background .15s, transform .15s, opacity .2s; white-space:nowrap}
   .btn:hover{background:#2c2c2e; transform:translateY(-1px)}
@@ -131,6 +129,69 @@
   #lightbox.show{display:grid; animation:fadein .2s}
   #lightbox img{max-width:92vw; max-height:90vh; border-radius:12px; box-shadow:0 30px 80px #000}
 
+  /* ---- Ajustes ---- */
+  #gear{position:fixed; right:22px; bottom:18px; z-index:20; width:44px; height:44px; padding:0; display:grid; place-items:center; font-size:21px; opacity:.55}
+  #gear:hover{opacity:1; transform:rotate(60deg)}
+  #setBg{position:fixed; inset:0; z-index:40; background:#000a; backdrop-filter:blur(6px); opacity:0; pointer-events:none; transition:opacity .25s}
+  #settings{position:fixed; left:50%; top:50%; z-index:41; width:min(860px,94vw); height:min(580px,90vh); transform:translate(-50%,-48%) scale(.97);
+    opacity:0; pointer-events:none; transition:opacity .25s, transform .3s cubic-bezier(.2,.8,.2,1);
+    display:grid; grid-template-columns:210px 1fr; border-radius:22px; overflow:hidden;
+    background:#121214f5; border:1px solid #ffffff1f; box-shadow:0 40px 120px #000; backdrop-filter:blur(30px)}
+  body.set-open #setBg{opacity:1; pointer-events:auto}
+  body.set-open #settings{opacity:1; pointer-events:auto; transform:translate(-50%,-50%)}
+  .set-nav{background:#ffffff06; border-right:1px solid #ffffff12; padding:22px 12px; display:flex; flex-direction:column; gap:4px}
+  .set-nav h4{margin:0 10px 16px; font-size:13px; letter-spacing:4px; text-transform:uppercase; color:var(--muted)}
+  .set-nav button{all:unset; cursor:pointer; padding:10px 12px; border-radius:10px; font-size:14px; font-weight:600; color:#c7c7cc; display:flex; gap:10px; align-items:center}
+  .set-nav button:hover{background:#ffffff0d}
+  .set-nav button.on{background:#ffffff1a; color:#fff}
+  .set-nav .spacer{flex:1}
+  .set-body{position:relative; padding:28px 34px; overflow-y:auto}
+  .set-body .close{position:absolute; top:16px; right:16px; width:34px; height:34px; padding:0; display:grid; place-items:center}
+  .set-page{display:none; flex-direction:column; gap:22px; animation:fadein .25s}
+  .set-page.on{display:flex}
+  .set-page h3{margin:0; font-size:22px}
+  .set-page > p.lead{margin:-14px 0 0; color:var(--muted); font-size:14px}
+  .field{display:flex; flex-direction:column; gap:8px}
+  .field > label{font-weight:700; font-size:14px}
+  .field .hint{color:var(--muted); font-size:12.5px; line-height:1.45}
+  .row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+  .path{flex:1; min-width:0; font-family:Consolas,monospace; font-size:13px; padding:10px 14px; border-radius:10px; background:#0008; border:1px solid #ffffff1a;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .inp, .sel{font:inherit; font-size:14px; color:var(--text); padding:10px 14px; border-radius:10px; background:#0008; border:1px solid #ffffff22; outline:none}
+  .inp:focus, .sel:focus{border-color:#ffffff66}
+  .sel option{background:#1c1c1e}
+  .opts{display:grid; grid-template-columns:repeat(3,1fr); gap:10px}
+  .opt{all:unset; cursor:pointer; padding:14px; border-radius:14px; border:1px solid #ffffff1a; background:#ffffff08; display:flex; flex-direction:column; gap:6px; transition:.15s}
+  .opt:hover{background:#ffffff10}
+  .opt b{font-size:14px} .opt span{font-size:12.5px; color:var(--muted); line-height:1.4}
+  .opt.on{border-color:var(--ok); background:#66d19e14; box-shadow:0 0 0 1px var(--ok) inset}
+  .opt.danger.on{border-color:#e5484d; background:#e5484d14; box-shadow:0 0 0 1px #e5484d inset}
+  .seg{display:inline-flex; padding:4px; border-radius:12px; background:#0008; border:1px solid #ffffff1a; gap:4px; align-self:flex-start}
+  .seg button{all:unset; cursor:pointer; padding:8px 16px; border-radius:9px; font-size:13.5px; font-weight:600; color:#c7c7cc}
+  .seg button.on{background:#f5f5f7; color:#000}
+  .switch{display:flex; align-items:center; justify-content:space-between; gap:20px; padding:14px 16px; border-radius:14px; background:#ffffff08; border:1px solid #ffffff14}
+  .switch div b{display:block; font-size:14px; margin-bottom:3px} .switch div span{font-size:12.5px; color:var(--muted)}
+  .tgl{all:unset; cursor:pointer; flex:none; width:46px; height:26px; border-radius:99px; background:#3a3a3c; position:relative; transition:background .2s}
+  .tgl::after{content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#fff; transition:transform .2s}
+  .tgl.on{background:var(--ok)} .tgl.on::after{transform:translateX(20px)}
+  .junk{display:flex; flex-wrap:wrap; gap:6px}
+  .junk span{display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-family:Consolas,monospace; padding:5px 6px 5px 11px; border-radius:99px; background:#ffffff14}
+  .junk span button{all:unset; cursor:pointer; width:18px; height:18px; border-radius:50%; display:grid; place-items:center; font-size:11px; color:#aaa}
+  .junk span button:hover{background:#e5484d; color:#fff}
+  .note{font-size:12.5px; color:#ffcf6b; background:#ffcf6b12; border:1px solid #ffcf6b33; padding:9px 12px; border-radius:10px}
+  .credits{align-items:center; text-align:center; justify-content:center; height:100%; gap:14px}
+  .credits .logo{font-size:44px; font-weight:800; letter-spacing:2px; line-height:1;
+    background:linear-gradient(120deg,#ff9ad5,#b69cff 45%,#7fd8ff); -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 6px 30px #b69cff55); animation:glow 6s ease-in-out infinite}
+  @keyframes glow{50%{filter:drop-shadow(0 6px 40px #7fd8ff66)}}
+  .credits .moon{font-size:46px; animation:float 5s ease-in-out infinite}
+  @keyframes float{50%{transform:translateY(-8px)}}
+  .credits .by{color:var(--muted); font-size:14px; letter-spacing:3px; text-transform:uppercase}
+  .credits .app{font-size:18px; font-weight:700}
+  .credits small{color:var(--muted); font-size:12px; max-width:440px; line-height:1.5}
+  .saved{position:absolute; right:62px; top:22px; font-size:12.5px; font-weight:700; color:var(--ok); opacity:0; transition:opacity .3s}
+  .saved.show{opacity:1}
+
   #toast{position:fixed; left:50%; bottom:30px; transform:translate(-50%,30px); opacity:0; background:#1c1c1eee;
     border:1px solid #ffffff22; padding:12px 22px; border-radius:999px; transition:.25s; font-weight:600; z-index:50; pointer-events:none; backdrop-filter:blur(10px)}
   #toast.show{opacity:1; transform:translate(-50%,0)}
@@ -139,7 +200,7 @@
 </head>
 <body>
 <div class="bg"><i></i><i></i><i></i><canvas id="stars"></canvas></div>
-<button class="btn" id="folder" title="Elegir la carpeta de los juegos">📁</button>
+<button class="btn" id="gear" title="Ajustes">⚙</button>
 <header>
   <h1>MelloIncrementales</h1>
   <button class="btn" id="reload"><span class="ico">⟳</span> Recargar</button>
@@ -157,6 +218,116 @@
 <div id="sheetBg"></div>
 <section id="sheet"></section>
 <div id="lightbox"><img alt=""></div>
+
+<div id="setBg"></div>
+<section id="settings" role="dialog" aria-label="Ajustes">
+  <nav class="set-nav">
+    <h4>Ajustes</h4>
+    <button data-p="biblioteca" class="on">📚 Biblioteca</button>
+    <button data-p="pasados">🏆 Al pasarte un juego</button>
+    <button data-p="limpieza">🧹 Limpieza</button>
+    <button data-p="steam">🎮 Steam</button>
+    <button data-p="ventana">🖥️ Ventana</button>
+    <span class="spacer"></span>
+    <button data-p="creditos">✨ Créditos</button>
+  </nav>
+  <div class="set-body">
+    <span class="saved" id="saved">✓ Guardado</span>
+    <button class="btn close" id="setClose" title="Cerrar (Esc)">✕</button>
+
+    <div class="set-page on" data-p="biblioteca">
+      <h3>Biblioteca</h3>
+      <p class="lead">De dónde salen tus juegos pendientes y dónde se apuntan los que te pasas.</p>
+      <div class="field">
+        <label>Carpeta de juegos</label>
+        <div class="row"><div class="path" id="sFolder"></div>
+          <button class="btn" id="sPick">Cambiar…</button><button class="btn" data-open="juegos">Abrir</button></div>
+        <div class="hint">Cada subcarpeta es un juego. Al cambiarla, el listado se recarga al momento.</div>
+      </div>
+      <div class="field">
+        <label for="sPasados">Archivo de pasados</label>
+        <input class="inp" id="sPasados" data-k="archivopasados" spellcheck="false">
+        <div class="hint">Un título por línea. Si no es una ruta completa, se busca dentro de la carpeta de juegos.<br>Ahora: <span id="sPasadosPath"></span></div>
+      </div>
+    </div>
+
+    <div class="set-page" data-p="pasados">
+      <h3>Al pasarte un juego</h3>
+      <p class="lead">Qué hacer con su carpeta cuando lo marcas como pasado. El título siempre se añade a la lista de pasados.</p>
+      <div class="opts" data-k="almarcarpasado">
+        <button class="opt" data-v="papelera"><b>🗑 Papelera</b><span>Se envía a la papelera de reciclaje. Recuperable. Recomendado.</span></button>
+        <button class="opt danger" data-v="borrar"><b>⚠ Borrar</b><span>Se borra definitivamente. Libera espacio al momento.</span></button>
+        <button class="opt" data-v="mantener"><b>📦 Mantener</b><span>La carpeta se queda donde está; el juego solo se oculta.</span></button>
+      </div>
+    </div>
+
+    <div class="set-page" data-p="limpieza">
+      <h3>Limpieza</h3>
+      <p class="lead">Lo que se hace al detectar juegos nuevos.</p>
+      <div class="switch"><div><b>Limpiar carpetas nuevas</b><span>Quita sufijos de webs del nombre, borra la publicidad y saca el juego si viene en una subcarpeta.</span></div>
+        <button class="tgl" data-k="limpiarcarpetas"></button></div>
+      <div class="field">
+        <label>Archivos basura</label>
+        <div class="junk" id="sJunk"></div>
+        <div class="row"><input class="inp" id="sJunkNew" placeholder="Añadir… (admite *, ej. *.url)" spellcheck="false" style="flex:1"><button class="btn" id="sJunkAdd">Añadir</button></div>
+        <div class="hint">Se borran solo en la primera carpeta de cada juego, nunca en subcarpetas.</div>
+      </div>
+    </div>
+
+    <div class="set-page" data-p="steam">
+      <h3>Steam</h3>
+      <p class="lead">Portadas, descripciones y precios de la ficha de cada juego.</p>
+      <div class="field">
+        <label for="sLang">Idioma de las descripciones</label>
+        <select class="sel" id="sLang" data-k="idioma">
+          <option value="spanish">Español (España)</option><option value="latam">Español (Latinoamérica)</option>
+          <option value="english">Inglés</option><option value="french">Francés</option><option value="german">Alemán</option>
+          <option value="italian">Italiano</option><option value="portuguese">Portugués</option><option value="brazilian">Portugués (Brasil)</option>
+          <option value="japanese">Japonés</option><option value="koreana">Coreano</option><option value="schinese">Chino simplificado</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="sCountry">País de la tienda (precios)</label>
+        <select class="sel" id="sCountry" data-k="pais">
+          <option value="es">España (€)</option><option value="mx">México</option><option value="ar">Argentina</option><option value="cl">Chile</option>
+          <option value="co">Colombia</option><option value="pe">Perú</option><option value="us">Estados Unidos ($)</option><option value="gb">Reino Unido (£)</option>
+          <option value="fr">Francia</option><option value="de">Alemania</option><option value="it">Italia</option><option value="pt">Portugal</option><option value="br">Brasil</option>
+        </select>
+        <div class="hint">Al cambiar idioma o país, las fichas guardadas se vuelven a descargar.</div>
+      </div>
+    </div>
+
+    <div class="set-page" data-p="ventana">
+      <h3>Ventana</h3>
+      <p class="lead">Aspecto y forma de abrir el programa.</p>
+      <div class="field">
+        <label for="sTitle">Título</label>
+        <input class="inp" id="sTitle" data-k="titulo" maxlength="40" spellcheck="false">
+      </div>
+      <div class="field">
+        <label>Abrir en</label>
+        <div class="seg" data-k="navegador"><button data-v="edge">Ventana propia (Edge)</button><button data-v="predeterminado">Navegador predeterminado</button></div>
+      </div>
+      <div class="switch"><div><b>Abrir maximizada</b><span>Si no, se abre a 1500×950.</span></div><button class="tgl" data-k="maximizada"></button></div>
+      <div class="note">“Abrir en” y “Abrir maximizada” se aplican la próxima vez que abras el programa.</div>
+      <div class="field">
+        <label>Avanzado</label>
+        <div class="row"><button class="btn" data-open="ini">📝 Editar MelloIncrementales.ini</button><button class="btn" data-open="logs">📄 Ver logs</button></div>
+        <div class="hint">El puerto y la regla de nombres de carpeta solo se cambian en el .ini.</div>
+      </div>
+    </div>
+
+    <div class="set-page credits" data-p="creditos">
+      <div class="moon">🌙</div>
+      <div class="logo">MelloDream</div>
+      <div class="by">presenta</div>
+      <div class="app" id="cApp">MelloIncrementales</div>
+      <small>Un lanzador para ordenar la pila de incrementales pendientes, uno a uno, hasta el último número.</small>
+      <button class="btn" data-open="github">GitHub ↗</button>
+      <small>Diseño y código: MelloDream · Versión 1.1<br>Portadas e información de los juegos vía Steam, © de sus respectivos propietarios. Sin afiliación con Valve.</small>
+    </div>
+  </div>
+</section>
 <div id="toast"></div>
 
 <script>
@@ -329,7 +500,10 @@ async function openSheet(g, passed){
 function closeSheet(){ document.body.classList.remove("sheet-open"); }
 $("#sheetBg").onclick = closeSheet;
 $("#lightbox").onclick = () => $("#lightbox").classList.remove("show");
-document.addEventListener("keydown", e => { if(e.key === "Escape"){ if($("#lightbox").classList.contains("show")) $("#lightbox").classList.remove("show"); else closeSheet(); } });
+document.addEventListener("keydown", e => { if(e.key === "Escape"){
+  if($("#lightbox").classList.contains("show")) $("#lightbox").classList.remove("show");
+  else if(document.body.classList.contains("set-open")) closeSettings();
+  else closeSheet(); } });
 
 // ---------- render + ajuste a pantalla ----------
 function render(newPassedTitle){
@@ -422,21 +596,80 @@ document.addEventListener("mouseout", e => {
 
 setInterval(refreshPlaying, 10000); // también sirve de "sigo vivo" para el servidor
 let cfg = {title:"MelloIncrementales", onPassed:"papelera"};
-function showFolder(path){
-  $("#folder").title = `Carpeta de juegos: ${path}\nClic para elegir otra`;
-}
-api("/api/config").then(c => { cfg = c; document.title = c.title; $("h1").textContent = c.title; showFolder(c.gamesFolder); }).catch(() => {});
+function applyTitle(t){ cfg.title = t; document.title = t; $("h1").textContent = t; $("#cApp").textContent = t; }
+api("/api/config").then(c => { cfg = c; applyTitle(c.title); }).catch(() => {});
 
-// Elegir carpeta de juegos: el diálogo lo abre el programa (Windows), se guarda en el .ini y se recarga
-$("#folder").onclick = async () => {
-  const b = $("#folder"); b.disabled = true;
+// ---------- Ajustes ----------
+const S = s => $("#settings").querySelector(s), SA = s => $("#settings").querySelectorAll(s);
+let sets = null, junk = [];
+
+function fillSettings(s){
+  sets = s;
+  S("#sFolder").textContent = s.gamesFolder; S("#sFolder").title = s.gamesFolder;
+  S("#sPasados").value = s.pasadosFile; S("#sPasadosPath").textContent = s.pasadosPath;
+  S("#sTitle").value = s.title; S("#sLang").value = s.language; S("#sCountry").value = s.country;
+  SA('.opts[data-k="almarcarpasado"] .opt').forEach(b => b.classList.toggle("on", b.dataset.v === s.onPassed));
+  SA('.seg[data-k="navegador"] button').forEach(b => b.classList.toggle("on", b.dataset.v === s.browser));
+  S('.tgl[data-k="limpiarcarpetas"]').classList.toggle("on", s.cleanFolders);
+  S('.tgl[data-k="maximizada"]').classList.toggle("on", s.maximized);
+  junk = s.junkFiles.split("|").filter(Boolean); drawJunk();
+}
+function drawJunk(){
+  S("#sJunk").innerHTML = junk.map((j,i) => `<span>${esc(j)}<button data-i="${i}" title="Quitar">✕</button></span>`).join("")
+    || `<em class="hint">Ninguno</em>`;
+}
+
+async function openSettings(page){
+  closeSheet();
+  fillSettings(await api("/api/settings"));
+  if(page) showPage(page);
+  document.body.classList.add("set-open");
+}
+function closeSettings(){ document.body.classList.remove("set-open"); }
+function showPage(p){
+  SA(".set-nav button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
+  SA(".set-page").forEach(d => d.classList.toggle("on", d.dataset.p === p));
+}
+
+async function save(key, value){
+  const r = await api("/api/setsetting", {key, value}).catch(() => ({error:"Sin conexión"}));
+  if(!r.ok){ toast(r.error || "No se pudo guardar", true); fillSettings(await api("/api/settings")); return; }
+  fillSettings(r.settings);
+  cfg.onPassed = r.settings.onPassed; applyTitle(r.settings.title);
+  if(r.state){ state = r.state; render(); fillImages(); }
+  if(key === "pais" || key === "idioma") for(const k in infoCache) delete infoCache[k];
+  const m = $("#saved"); m.classList.add("show"); clearTimeout(m._h); m._h = setTimeout(() => m.classList.remove("show"), 1400);
+}
+
+$("#gear").onclick = () => openSettings();
+$("#setBg").onclick = closeSettings;
+$("#setClose").onclick = closeSettings;
+SA(".set-nav button").forEach(b => b.onclick = () => showPage(b.dataset.p));
+SA("[data-open]").forEach(b => b.onclick = () => api("/api/open", {what: b.dataset.open}));
+SA(".opts .opt, .seg button").forEach(b => b.onclick = () => {
+  const k = b.closest("[data-k]").dataset.k;
+  if(sets && b.dataset.v !== (k === "navegador" ? sets.browser : sets.onPassed)) save(k, b.dataset.v);
+});
+SA(".tgl").forEach(t => t.onclick = () => save(t.dataset.k, t.classList.contains("on") ? "no" : "si"));
+SA(".inp[data-k], .sel[data-k]").forEach(i => i.onchange = () => i.value.trim() && save(i.dataset.k, i.value.trim()));
+S("#sJunk").onclick = e => { const b = e.target.closest("button[data-i]"); if(!b) return;
+  junk.splice(+b.dataset.i, 1); save("archivosbasura", junk.join("|")); };
+const addJunk = () => { const v = S("#sJunkNew").value.trim().replace(/[\\/|]/g, ""); if(!v) return;
+  if(!junk.some(j => j.toLowerCase() === v.toLowerCase())) junk.push(v);
+  S("#sJunkNew").value = ""; save("archivosbasura", junk.join("|")); };
+S("#sJunkAdd").onclick = addJunk;
+S("#sJunkNew").onkeydown = e => { if(e.key === "Enter") addJunk(); };
+
+// Carpeta de juegos: el diálogo lo abre el programa (Windows), se guarda en el .ini y se recarga
+S("#sPick").onclick = async () => {
+  const b = S("#sPick"); b.disabled = true;
   try{
     const r = await api("/api/pickfolder");
     if(r.cancelled) return;
     if(r.error){ toast(r.error, true); return; }
-    showFolder(r.gamesFolder); closeSheet?.();
     for(const k in infoCache) delete infoCache[k];
     state = r.state; render(); fillImages();
+    fillSettings(await api("/api/settings"));
     toast(`📁 ${r.state.pending.length} juegos en ${r.gamesFolder.split("\\").pop()}`);
   } finally { b.disabled = false; }
 };

@@ -70,22 +70,39 @@ public class Config
             int eq = line.IndexOf('='); if (eq < 0) continue;
             string k = line.Substring(0, eq).Trim().ToLowerInvariant(), v = line.Substring(eq + 1).Trim();
             int sc = v.IndexOf(" ;"); if (sc >= 0) v = v.Substring(0, sc).Trim(); // comentario al final de la línea
-            switch (k) {
-                case "titulo": if (v != "") c.Title = v; break;
-                case "carpetajuegos": c.GamesFolder = v; break;
-                case "archivopasados": if (v != "") c.PasadosFile = v; break;
-                case "puerto": int p; if (int.TryParse(v, out p) && p > 1024 && p < 65536) c.Port = p; break;
-                case "almarcarpasado": v = v.ToLowerInvariant(); if (v == "papelera" || v == "borrar" || v == "mantener") c.OnPassed = v; break;
-                case "limpiarcarpetas": c.CleanFolders = Yes(v); break;
-                case "sufijocarpeta": c.FolderSuffix = v; break;
-                case "archivosbasura": c.JunkFiles = v.Split('|').Select(s => s.Trim()).Where(s => s != "").ToArray(); break;
-                case "pais": if (v != "") c.SteamCountry = v; break;
-                case "idioma": if (v != "") c.SteamLanguage = v; break;
-                case "navegador": c.Browser = v.ToLowerInvariant(); break;
-                case "maximizada": c.Maximized = Yes(v); break;
-            }
+            c.Set(k, v);
         }
         return c;
+    }
+
+    // Nombre canónico de cada clave del .ini (la clave interna va en minúsculas).
+    public static readonly Dictionary<string, string> IniKeys = new Dictionary<string, string> {
+        { "titulo", "Titulo" }, { "carpetajuegos", "CarpetaJuegos" }, { "archivopasados", "ArchivoPasados" }, { "puerto", "Puerto" },
+        { "almarcarpasado", "AlMarcarPasado" }, { "limpiarcarpetas", "LimpiarCarpetas" }, { "sufijocarpeta", "SufijoCarpeta" },
+        { "archivosbasura", "ArchivosBasura" }, { "pais", "Pais" }, { "idioma", "Idioma" }, { "navegador", "Navegador" }, { "maximizada", "Maximizada" }
+    };
+
+    // Valida y aplica un valor. Devuelve el texto tal como debe quedar en el .ini, o null si no es válido.
+    public string Set(string k, string v)
+    {
+        v = (v ?? "").Trim();
+        switch (k) {
+            case "titulo": if (v == "" || v.Length > 40) return null; Title = v; return v;
+            case "carpetajuegos": GamesFolder = v; return v;
+            case "archivopasados":
+                if (v == "" || v.IndexOfAny(Path.GetInvalidPathChars()) >= 0) return null; PasadosFile = v; return v;
+            case "puerto": int p; if (!int.TryParse(v, out p) || p <= 1024 || p >= 65536) return null; Port = p; return v;
+            case "almarcarpasado": v = v.ToLowerInvariant(); if (v != "papelera" && v != "borrar" && v != "mantener") return null; OnPassed = v; return v;
+            case "limpiarcarpetas": CleanFolders = Yes(v); return YesNo(CleanFolders);
+            case "sufijocarpeta": FolderSuffix = v; return v;
+            case "archivosbasura":
+                JunkFiles = v.Split('|').Select(s => Path.GetFileName(s.Trim())).Where(s => s != "").ToArray(); return string.Join("|", JunkFiles);
+            case "pais": v = v.ToLowerInvariant(); if (!Regex.IsMatch(v, "^[a-z]{2}$")) return null; SteamCountry = v; return v;
+            case "idioma": v = v.ToLowerInvariant(); if (!Regex.IsMatch(v, "^[a-z]+$")) return null; SteamLanguage = v; return v;
+            case "navegador": v = v.ToLowerInvariant(); if (v != "edge" && v != "predeterminado") return null; Browser = v; return v;
+            case "maximizada": Maximized = Yes(v); return YesNo(Maximized);
+        }
+        return null;
     }
 
     // Cambia (o añade) una clave del .ini respetando el resto del archivo y sus comentarios.
@@ -359,6 +376,48 @@ public static class App
         }
     }
 
+    // ---------- Ajustes desde la app ----------
+    // Solo las opciones seguras de tocar desde la interfaz (puerto y sufijo quedan para el .ini).
+    static readonly string[] EditableKeys = {
+        "titulo", "archivopasados", "almarcarpasado", "limpiarcarpetas", "archivosbasura", "pais", "idioma", "navegador", "maximizada"
+    };
+
+    static object Settings()
+    {
+        return new {
+            gamesFolder = Root, pasadosFile = cfg.PasadosFile, pasadosPath = PasadosPath, title = cfg.Title, onPassed = cfg.OnPassed,
+            cleanFolders = cfg.CleanFolders, junkFiles = string.Join("|", cfg.JunkFiles),
+            country = cfg.SteamCountry, language = cfg.SteamLanguage, browser = cfg.Browser, maximized = cfg.Maximized,
+            iniPath = Path.Combine(AppDir, Config.FileName), logsPath = Path.Combine(DataDir, "logs")
+        };
+    }
+
+    static object SetSetting(string key, string value)
+    {
+        key = (key ?? "").ToLowerInvariant();
+        if (!EditableKeys.Contains(key)) return new { ok = false, error = "Ajuste desconocido" };
+        string oldCountry = cfg.SteamCountry, oldLang = cfg.SteamLanguage;
+        string stored = cfg.Set(key, value);
+        if (stored == null) return new { ok = false, error = "Valor no válido" };
+        cfg.SetIniValue(AppDir, Config.IniKeys[key], stored);
+        Log("INFO", "Ajuste cambiado desde la app: " + Config.IniKeys[key] + "=" + stored);
+
+        if (key == "archivopasados") SetRoot(cfg.GamesFolder);
+        if (cfg.SteamCountry != oldCountry || cfg.SteamLanguage != oldLang) { // las fichas guardadas están en otro idioma/país
+            try { foreach (var f in Directory.GetFiles(Path.Combine(DataDir, "info"), "*.json")) File.Delete(f); } catch { }
+        }
+        return new { ok = true, settings = Settings(), state = key == "archivopasados" ? State() : null };
+    }
+
+    static void OpenPath(string what)
+    {
+        string p = what == "ini" ? Path.Combine(AppDir, Config.FileName) : what == "logs" ? Path.Combine(DataDir, "logs") : what == "juegos" ? Root : null;
+        if (what == "github") { Process.Start("https://github.com/RaulSaMa/mello_games_desktop"); return; }
+        if (p == null) return;
+        if (what == "ini") Process.Start("notepad.exe", "\"" + p + "\"");
+        else { Directory.CreateDirectory(p); Process.Start("explorer.exe", "\"" + p + "\""); }
+    }
+
     static TcpListener TryListen()
     {
         try { var l = new TcpListener(IPAddress.Loopback, cfg.Port); l.Start(); return l; }
@@ -504,6 +563,9 @@ public static class App
                         case "/api/state": result = State(); break;
                         case "/api/config": result = new { title = cfg.Title, onPassed = cfg.OnPassed, gamesFolder = Root }; break;
                         case "/api/ping": result = new { ok = true }; break;
+                        case "/api/settings": result = Settings(); break;
+                        case "/api/setsetting": result = SetSetting(Arg(args, "key"), Arg(args, "value")); break;
+                        case "/api/open": OpenPath(Arg(args, "what")); result = new { ok = true }; break;
                         case "/api/quit":
                             Log("INFO", "Se ha abierto otra copia del programa: cierro esta");
                             Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"));
