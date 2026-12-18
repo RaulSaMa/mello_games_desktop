@@ -160,9 +160,9 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   /* Capturas: rejilla de miniaturas 16:9 en la columna derecha (hasta 6; la última dice "+N" si hay más). Clic = visor */
   @media (max-width:1300px){ .now, .now.noshots{grid-template-columns:auto minmax(0,1fr)} .now .shotgrid{display:none} }
   /* contain:size → la rejilla no aporta altura: ocupa el alto que marcan portada y ficha, y lo que no cabe se oculta */
-  .shotgrid{position:relative; display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; align-content:start;
-    align-self:stretch; contain:size; overflow:hidden; padding:4px; margin:-4px}
-  .shotgrid button{all:unset; position:relative; aspect-ratio:16/9; border-radius:10px; overflow:hidden; background:#0006; cursor:zoom-in;
+  /* Mosaico 4×2 (2×2 si hay 4 o menos) ajustado al alto de la caja; el tamaño de las celdas lo calcula fitShots */
+  .shotgrid{position:relative; display:grid; gap:10px; align-content:center; justify-content:start; align-self:stretch; contain:size}
+  .shotgrid button{all:unset; position:relative; border-radius:10px; overflow:hidden; background:#0006; cursor:zoom-in;
     box-shadow:0 6px 16px #0009; transition:transform .2s, box-shadow .2s}
   .shotgrid button:hover{transform:scale(1.04); box-shadow:0 14px 30px #000; z-index:1}
   .shotgrid img{width:100%; height:100%; object-fit:cover; display:block; animation:fadein .4s}
@@ -761,15 +761,18 @@ function sideGallery(now, list){
   now.insertBefore(gal, now.querySelector(".fix"));
   fitShots(gal);
 }
-// Solo se muestran las miniaturas que caben enteras en el alto de la caja; la última visible dice "+N" si quedan más
+// Mosaico como una tabla: 4 columnas × 2 filas (2×2 con 4 o menos), celdas 16:9 que llenan el alto de la caja;
+// si a lo ancho no cabe, se reducen. Con más de 8 capturas, la última celda dice "+N".
 function fitShots(gal){
-  const bs = [...gal.querySelectorAll("button")];
-  bs.forEach(b => { b.hidden = false; b.querySelector(".plus").hidden = true; });
-  const H = gal.clientHeight;
-  const vis = bs.filter(b => b.offsetTop + b.offsetHeight <= H + 1);
-  bs.forEach(b => b.hidden = !vis.includes(b));
-  const rest = bs.length - vis.length;
-  if(rest > 0 && vis.length){ const p = vis.at(-1).querySelector(".plus"); p.textContent = "+" + (rest + 1); p.hidden = false; }
+  const bs = [...gal.querySelectorAll("button")], n = bs.length, GAP = 10;
+  const cols = n > 4 ? 4 : n > 1 ? 2 : 1, rows = Math.min(2, Math.ceil(n / cols)), shown = cols * rows;
+  const H = gal.clientHeight, W = gal.clientWidth;
+  let ch = (H - (rows - 1) * GAP) / rows, cw = ch * 16 / 9;
+  if(cols * cw + (cols - 1) * GAP > W){ cw = (W - (cols - 1) * GAP) / cols; ch = cw * 9 / 16; }
+  gal.style.gridTemplateColumns = `repeat(${cols}, ${Math.floor(cw)}px)`;
+  gal.style.gridAutoRows = `${Math.floor(ch)}px`;
+  bs.forEach((b, k) => { b.hidden = k >= shown; b.querySelector(".plus").hidden = true; });
+  if(n > shown){ const p = bs[shown - 1].querySelector(".plus"); p.textContent = "+" + (n - shown + 1); p.hidden = false; }
 }
 addEventListener("resize", () => { const g = document.querySelector(".shotgrid"); if(g) fitShots(g); });
 
