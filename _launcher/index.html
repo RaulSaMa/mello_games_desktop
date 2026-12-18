@@ -587,6 +587,8 @@ async function load(path){ state = await api(path); render(); fillImages(); }
 $("#reload").onclick = async () => {
   const b=$("#reload"); b.disabled=true; b.classList.add("spin");
   const before = new Set(state.pending.map(g=>g.id));
+  // A la vez, consulta GitHub: si hay versión nueva aparece el botón verde (sin clon de git no hace nada)
+  api("/api/update/check").then(showUpdate).catch(() => {});
   try{ await load("/api/reload"); const n = state.pending.filter(g=>!before.has(g.id)).length;
        toast(n ? `✨ ${n} juego${n>1?"s":""} nuevo${n>1?"s":""}` : "Sin carpetas nuevas"); }
   finally{ b.disabled=false; b.classList.remove("spin"); }
