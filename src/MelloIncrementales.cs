@@ -160,7 +160,7 @@ public class Config
             "; También se puede elegir desde el botón 📁 de abajo a la derecha en la app.",
             "CarpetaJuegos=" + GamesFolder,
             "; Lista de juegos pasados (un título por línea).",
-            "; Si no es una ruta completa, se busca dentro de CarpetaJuegos.",
+            "; Si no es una ruta completa, se guarda en la carpeta del programa (junto a este .ini).",
             "ArchivoPasados=" + PasadosFile,
             "; Puerto interno del programa. Solo cámbialo si da problemas.",
             "Puerto=" + Port,
@@ -333,6 +333,7 @@ public static class App
         try { string old = Path.Combine(AppDir, "MelloIncrementales.old.exe"); if (File.Exists(old)) { File.Delete(old); Log("INFO", "Actualización completada (v" + AppVersion + ")"); } }
         catch (Exception ex) { Warn("No pude borrar MelloIncrementales.old.exe: " + ex.Message); }
         InitUpdater();
+        MigratePasados();
         EnsurePasados();
         LoadDb();
         // En cada arranque se reintenta buscar la imagen de los que no la tienen (y así quedan en el log)
@@ -483,7 +484,8 @@ public static class App
     {
         Root = string.IsNullOrWhiteSpace(folder) ? AppDir : Path.GetFullPath(Path.Combine(AppDir, folder)).TrimEnd('\\');
         if (Root.EndsWith(":")) Root += "\\";
-        PasadosPath = Path.IsPathRooted(cfg.PasadosFile) ? cfg.PasadosFile : Path.Combine(Root, cfg.PasadosFile);
+        // El archivo de pasados es local del programa (junto al .ini), no de la carpeta de juegos
+        PasadosPath = Path.IsPathRooted(cfg.PasadosFile) ? cfg.PasadosFile : Path.Combine(AppDir, cfg.PasadosFile);
     }
 
     // La limpieza renombra carpetas y borra archivos: no la dejamos actuar sobre carpetas del sistema.
@@ -510,6 +512,19 @@ public static class App
         SetRoot(dir);
         exeNamesCache.Clear();
         EnsurePasados();
+    }
+
+    // Versiones anteriores guardaban el archivo de pasados en la carpeta de juegos: se trae a la del programa.
+    static void MigratePasados()
+    {
+        if (Path.IsPathRooted(cfg.PasadosFile) || File.Exists(PasadosPath)) return;
+        string old = Path.Combine(Root, cfg.PasadosFile);
+        if (!File.Exists(old)) return;
+        try { File.Move(old, PasadosPath); Log("INFO", "Archivo de pasados movido de " + old + " a " + PasadosPath); }
+        catch (Exception ex) {
+            try { File.Copy(old, PasadosPath); Warn("No pude mover " + old + " (" + ex.Message + "); lo he copiado a " + PasadosPath); }
+            catch (Exception ex2) { Error("No pude traer el archivo de pasados de " + old + ": " + ex2.Message); }
+        }
     }
 
     // Si no existe el archivo de pasados, se crea vacío (solo si su carpeta existe: no inventamos rutas).
