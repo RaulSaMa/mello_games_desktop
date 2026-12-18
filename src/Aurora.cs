@@ -57,7 +57,7 @@ public class Config
     };
     public string SteamCountry = "es";
     public string SteamLanguage = "spanish";
-    public string SgdbKey = "";                // clave de la API de SteamGridDB (vacía = no se usa)
+    public string SgdbKey = "";                // clave propia de SteamGridDB (vacía = la que trae Aurora)
     public int Particles = 100;                // estrellas del fondo, en % de la cantidad normal (0 = ninguna, máx. 1000)
     public string Browser = "edge";            // edge | predeterminado
     public bool Maximized = true;
@@ -218,8 +218,8 @@ public class Config
             "Pais=" + SteamCountry,
             "Idioma=" + SteamLanguage,
             "; Si un juego no está en Steam se busca en GOG. Si tampoco, y pones aquí tu clave de",
-            "; SteamGridDB (gratis en steamgriddb.com → Preferencias → API), se busca allí solo la portada.",
-            "; Vacío = no se usa SteamGridDB. La clave es tuya: este archivo no se sube al repositorio.",
+            "; Clave de SteamGridDB (último recurso, solo la portada). Aurora ya trae una: déjalo vacío salvo que quieras usar la tuya.",
+            "; Si pones una, este archivo no se sube al repositorio.",
             "ClaveSteamGridDB=" + SgdbKey,
             "",
             "[Ventana]",
@@ -411,7 +411,7 @@ public static class App
     }
 
     // ---------- Actualizaciones (solo si el programa está dentro de un clon de git) ----------
-    public const string AppVersion = "1.7";
+    public const string AppVersion = "1.8";
     static string GitExe;                       // null = sin git o sin .git: no hay actualizaciones
     static readonly object UpdLock = new object();
     static bool updBusy;
@@ -719,7 +719,7 @@ public static class App
                 steam = Path.GetFileName(f).Equals("common", StringComparison.OrdinalIgnoreCase) }).ToArray(),
             pasadosFile = cfg.PasadosFile, pasadosPath = PasadosPath, theme = cfg.Theme, onPassed = cfg.OnPassed,
             cleanFolders = cfg.CleanFolders, junkFiles = string.Join("|", cfg.JunkFiles),
-            country = cfg.SteamCountry, language = cfg.SteamLanguage, sgdbKey = cfg.SgdbKey, particles = cfg.Particles, browser = cfg.Browser, maximized = cfg.Maximized,
+            country = cfg.SteamCountry, language = cfg.SteamLanguage, particles = cfg.Particles, browser = cfg.Browser, maximized = cfg.Maximized,
             iniPath = Path.Combine(AppDir, Config.FileName), logsPath = Path.Combine(DataDir, "logs"),
             version = AppVersion + (localCommit != "" ? " · " + localCommit : ""), updates = GitExe != null
         };
@@ -1066,7 +1066,7 @@ public static class App
         title = Regex.Replace(title ?? "", @"[\r\n\t]+", " ").Trim();
         if (title.Length == 0) return new { ok = false, error = "Escribe el nombre del juego" };
         if (title.Length > 120) return new { ok = false, error = "Nombre demasiado largo" };
-        if (!string.IsNullOrEmpty(appId) && !Regex.IsMatch(appId, @"^\d{1,10}$") && !IsGog(appId)) appId = null;
+        if (!string.IsNullOrEmpty(appId) && !Regex.IsMatch(appId, @"^\d{1,10}$") && !IsGog(appId) && !IsEpic(appId)) appId = null;
         if (ReadPasados().Any(t => SameTitle(t, title))) return new { ok = false, error = "\"" + title + "\" ya está en pasados" };
 
         AppendPasado(title);
@@ -1100,6 +1100,16 @@ public static class App
                 if (list.Count(s => s.store == "gog") >= 4) break;
             }
         } catch (Exception ex) { Warn("Sugerencias de GOG para \"" + term + "\": " + ex.Message); }
+        try {
+            int n = 0;
+            foreach (var o in EpicSearch(term, 8)) {
+                string name = Str(o, "title");
+                if (name == null || list.Any(s => Norm(s.name) == Norm(name))) continue;   // ya está en Steam o GOG
+                list.Add(new Suggestion { id = "epic:" + Str(o, "id").ToLowerInvariant(), name = name,
+                    img = EpicKeyImage(o, "OfferImageWide", "DieselStoreFrontWide", "Thumbnail"), store = "epic" });
+                if (++n >= 3) break;
+            }
+        } catch (Exception ex) { Warn("Sugerencias de Epic para \"" + term + "\": " + ex.Message); }
         var pasados = ReadPasados();
         return new { items = list.Select(i => new { i.id, i.name, i.img, i.store, passed = pasados.Any(t => SameTitle(t, i.name)) }).ToArray() };
     }
@@ -1393,6 +1403,10 @@ public static class App
             try { return GogInfo(appId.Substring(4)); }
             catch (Exception ex) { Error("Ficha: GOG no devolvió datos para " + appId + ": " + ex.Message); return new { error = "GOG no devolvió datos" }; }
         }
+        if (IsEpic(appId)) {
+            try { return EpicInfo(appId.Substring(5)); }
+            catch (Exception ex) { Error("Ficha: Epic (egdata) no devolvió datos para " + appId + ": " + ex.Message); return new { error = "Epic no devolvió datos" }; }
+        }
         if (!Regex.IsMatch(appId, @"^\d{1,10}$")) return new { error = "Sin datos de la tienda" };
         Directory.CreateDirectory(Path.Combine(DataDir, "info"));
         string cache = Path.Combine(DataDir, "info", appId + ".json");
@@ -1442,6 +1456,13 @@ public static class App
             string link = null;
             try { link = Str(GogInfo(appId.Substring(4)) as Dictionary<string, object>, "link"); } catch { }
             if (link == null || !Regex.IsMatch(link, @"^https://www\.gog\.com/")) return new { ok = false, error = "Sin página de GOG" };
+            Process.Start(link);
+            return new { ok = true };
+        }
+        if (IsEpic(appId)) {
+            string link = null;
+            try { link = Str(EpicInfo(appId.Substring(5)) as Dictionary<string, object>, "link"); } catch { }
+            if (link == null || !Regex.IsMatch(link, @"^https://store\.epicgames\.com/[a-zA-Z-]+/p/[a-z0-9-]+$")) return new { ok = false, error = "Sin página de Epic" };
             Process.Start(link);
             return new { ok = true };
         }
@@ -1500,16 +1521,29 @@ public static class App
 
         string img = null, steamName = null;
         string who = "[" + (passed ? "pasado: " : "") + id + "] Imagen: ";
-        // Orden: Steam → si no, GOG → si no y hay clave, SteamGridDB (solo la portada)
+        // Orden: Steam → GOG → Epic, primero con el nombre de la carpeta y luego con los nombres que se leen
+        // dentro (ejecutable, package.json…); si nada, SteamGridDB (solo la portada).
+        List<string> alts = null;
         try {
             if (string.IsNullOrEmpty(appId)) {
-                appId = SearchSteam(searchTerm, who);
-                if (appId == null) try { appId = SearchGog(searchTerm, who); } catch (Exception ex) { Warn(who + "GOG: " + ex.Message); }
+                appId = FindInStores(searchTerm, who);
+                if (appId == null && g != null) {
+                    alts = AltNames(id, g);
+                    foreach (var alt in alts) {
+                        Log("INFO", who + "pruebo con \"" + alt + "\", sacado de los archivos del juego");
+                        appId = FindInStores(alt, who);
+                        if (appId != null) break;
+                    }
+                }
             }
-            else Log("INFO", who + "uso el " + (IsGog(appId) ? "juego de GOG " : "AppID ") + appId + " (guardado)");
+            else Log("INFO", who + "uso el " + StoreLabel(appId) + " " + appId + " (guardado)");
             if (IsGog(appId)) {
                 try { img = GogImage(appId.Substring(4), who, out steamName); }
                 catch (Exception ex) { Error(who + "fallo de red o de GOG: " + ex.GetType().Name + ": " + ex.Message); }
+            }
+            else if (IsEpic(appId)) {
+                try { img = EpicImage(appId.Substring(5), who, out steamName); }
+                catch (Exception ex) { Error(who + "fallo de red o de Epic (egdata): " + ex.GetType().Name + ": " + ex.Message); }
             }
             else if (!string.IsNullOrEmpty(appId)) {
                 var details = GetJson("https://store.steampowered.com/api/appdetails?appids=" + appId + "&filters=basic&l=english");
@@ -1529,7 +1563,11 @@ public static class App
         } catch (Exception ex) { Error(who + "fallo de red o de Steam: " + ex.GetType().Name + ": " + ex.Message); }
 
         bool fromSgdb = false;
-        if (img == null && cfg.SgdbKey != "") { img = SgdbImage(searchTerm, who); fromSgdb = img != null; }
+        if (img == null) {
+            img = SgdbImage(searchTerm, who);
+            if (img == null && alts != null && alts.Count > 0) img = SgdbImage(alts[0], who);
+            fromSgdb = img != null;
+        }
         if (img == null) Error(who + "sin portada. Corrígelo desde la ficha (Corregir) o ponle una imagen propia");
         if (fromSgdb) steamName = null;   // SteamGridDB solo da la imagen: el nombre se queda como estaba
 
@@ -1587,7 +1625,7 @@ public static class App
     // Busca en Steam probando de la versión más completa del nombre a la más corta, y se queda con el
     // resultado que más se parezca. Si nada se parece lo bastante, no elige ninguno (mejor sin portada que
     // con la de otro juego): se corrige a mano desde la ficha.
-    // Nombres a probar, del más completo al más corto (para Steam, GOG y SteamGridDB).
+    // Nombres a probar, del más completo al más corto (para Steam, GOG, Epic y SteamGridDB).
     static List<string> SearchTerms(string term, out string clean, out string noEdition)
     {
         clean = PrettyName(term);
@@ -1749,11 +1787,183 @@ public static class App
         return info;
     }
 
-    // ---------- SteamGridDB (solo portada, opcional, con clave propia) ----------
+    // ---------- Epic Games Store (vía egdata.app, API no oficial; penúltima opción) ----------
+    // El juego de Epic se guarda en AppId como "epic:<id de oferta>" (32 caracteres hexadecimales).
+    static bool IsEpic(string appId) { return appId != null && Regex.IsMatch(appId, @"^epic:[0-9a-f]{32}$"); }
+    static string StoreLabel(string appId) { return IsGog(appId) ? "juego de GOG" : IsEpic(appId) ? "juego de Epic" : "AppID"; }
+    const string EgdataApi = "https://api.egdata.app";
+
+    static List<Dictionary<string, object>> EpicSearch(string term, int limit)
+    {
+        var res = GetJson(EgdataApi + "/autocomplete?query=" + Uri.EscapeDataString(term));
+        return ((res.ContainsKey("elements") ? res["elements"] as object[] : null) ?? new object[0]).OfType<Dictionary<string, object>>()
+            .Where(o => Str(o, "offerType") == "BASE_GAME" && Regex.IsMatch(Str(o, "id") ?? "", "^[0-9a-fA-F]{32}$"))
+            .Take(limit).ToList();
+    }
+
+    static string SearchEpic(string term, string who)
+    {
+        string clean, noEdition;
+        var terms = SearchTerms(term, out clean, out noEdition).Take(3).ToList();
+        Dictionary<string, object> best = null; double bestScore = 0;
+        try {
+            foreach (var t in terms) {
+                foreach (var o in EpicSearch(t, 8)) {
+                    double s = Math.Max(Likeness(Str(o, "title"), noEdition), Likeness(Str(o, "title"), clean));
+                    if (s > bestScore) { bestScore = s; best = o; }
+                }
+                if (bestScore >= 0.99) break;
+            }
+        } catch (Exception ex) { Warn(who + "fallo al buscar en Epic (egdata): " + ex.GetType().Name + ": " + ex.Message); return null; }
+        if (best != null && bestScore >= 0.5) {
+            Log("INFO", who + "encontrado en Epic como \"" + Str(best, "title") + "\" (parecido " + bestScore.ToString("0.00") + ")");
+            return "epic:" + Str(best, "id").ToLowerInvariant();
+        }
+        Warn(who + "tampoco está en Epic" + (best != null ? " (lo más parecido: \"" + Str(best, "title") + "\", no se parece lo bastante)" : ""));
+        return null;
+    }
+
+    // Imagen de la oferta por orden de preferencia (las horizontales primero)
+    static string EpicKeyImage(Dictionary<string, object> offer, params string[] types)
+    {
+        var imgs = ((offer != null && offer.ContainsKey("keyImages") ? offer["keyImages"] as object[] : null) ?? new object[0]).OfType<Dictionary<string, object>>().ToList();
+        foreach (var t in types) {
+            var hit = imgs.FirstOrDefault(i => Str(i, "type") == t && (Str(i, "url") ?? "").StartsWith("https://"));
+            if (hit != null) return Str(hit, "url");
+        }
+        return null;
+    }
+
+    static string EpicImage(string eid, string who, out string name)
+    {
+        var offer = GetJson(EgdataApi + "/offers/" + eid);
+        name = Str(offer, "title");
+        string url = EpicKeyImage(offer, "OfferImageWide", "DieselStoreFrontWide", "featuredMedia", "Thumbnail", "DieselStoreFrontTall", "OfferImageTall");
+        if (url == null) { Error(who + "Epic no tiene portada para \"" + name + "\""); return null; }
+        string ext = Path.GetExtension(url.Split('?')[0]).ToLowerInvariant();
+        if (!ImageExts.Contains(ext)) ext = ".jpg";
+        string file = "epic_" + eid + ext;
+        using (var wc = NewClient()) wc.DownloadFile(url, Path.Combine(ImgDir, file));
+        Log("INFO", who + "descargada de Epic (\"" + name + "\")");
+        return file;
+    }
+
+    static object EpicInfo(string eid)
+    {
+        Directory.CreateDirectory(Path.Combine(DataDir, "info"));
+        string cache = Path.Combine(DataDir, "info", "epic_" + eid + ".json");
+        if (File.Exists(cache) && (DateTime.Now - File.GetLastWriteTime(cache)).TotalDays < 14)
+            return Json.DeserializeObject(File.ReadAllText(cache, Encoding.UTF8));
+        var offer = GetJson(EgdataApi + "/offers/" + eid);
+        string title = Str(offer, "title");
+        string release = null; DateTime rd; string rds = Str(offer, "releaseDate") ?? Str(offer, "pcReleaseDate") ?? "";
+        if (rds.Length >= 10 && DateTime.TryParseExact(rds.Substring(0, 10), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out rd)) release = rd.ToString("d MMM yyyy", new System.Globalization.CultureInfo(GogLocale));
+        var tags = ((offer.ContainsKey("tags") ? offer["tags"] as object[] : null) ?? new object[0]).OfType<Dictionary<string, object>>()
+            .Where(t => Str(t, "groupName") == null || Str(t, "groupName") == "genre").Select(t => Str(t, "name")).Where(t => t != null).Take(5).ToArray();
+        // Capturas: la galería de la oferta (/media) y, si no hay, las GalleryImage de keyImages
+        var shotUrls = new List<string>();
+        try {
+            var media = GetJson(EgdataApi + "/offers/" + eid + "/media");
+            shotUrls.AddRange(((media.ContainsKey("images") ? media["images"] as object[] : null) ?? new object[0]).OfType<Dictionary<string, object>>().Select(x => Str(x, "src")));
+        } catch (Exception ex) { Warn("Ficha de Epic \"" + title + "\": sin galería (" + ex.Message + ")"); }
+        if (shotUrls.Count == 0)
+            shotUrls.AddRange(((offer.ContainsKey("keyImages") ? offer["keyImages"] as object[] : null) ?? new object[0]).OfType<Dictionary<string, object>>()
+                .Where(i => Str(i, "type") == "GalleryImage").Select(i => Str(i, "url")));
+        var shots = shotUrls.Where(u => u != null && u.StartsWith("https://")).Distinct().Take(8)
+            .Select(u => new Dictionary<string, object> { { "thumb", u }, { "full", u } }).ToArray();
+        // Enlace de la tienda: store.epicgames.com/<idioma>/p/<slug>
+        string slug = Str(offer, "productSlug");
+        if (string.IsNullOrEmpty(slug)) {
+            var maps = ((offer.ContainsKey("offerMappings") ? offer["offerMappings"] as object[] : null) ?? new object[0]).OfType<Dictionary<string, object>>().ToList();
+            var home = maps.FirstOrDefault(m => Str(m, "pageType") == "productHome") ?? maps.FirstOrDefault();
+            slug = Str(home, "pageSlug");
+        }
+        if (slug != null) slug = Regex.Replace(slug, "/home$", "");
+        string link = slug != null && Regex.IsMatch(slug, "^[a-z0-9-]+$") ? "https://store.epicgames.com/" + GogLocale + "/p/" + slug : null;
+        var info = new Dictionary<string, object> {
+            { "appId", "epic:" + eid }, { "store", "epic" }, { "link", link }, { "name", title }, { "description", Str(offer, "description") },
+            { "release", release }, { "developers", Str(offer, "developerDisplayName") ?? Str(Dict(offer, "seller"), "name") }, { "price", null },
+            { "genres", tags }, { "screenshots", shots }, { "recommendations", 0 }
+        };
+        File.WriteAllText(cache, Json.Serialize(info), new UTF8Encoding(false));
+        return info;
+    }
+
+    // Steam → GOG → Epic con un nombre. Un fallo de red en una tienda no impide probar la siguiente.
+    static string FindInStores(string term, string who)
+    {
+        string appId = null;
+        try { appId = SearchSteam(term, who); } catch (Exception ex) { Warn(who + "fallo al buscar en Steam: " + ex.GetType().Name + ": " + ex.Message); }
+        if (appId == null) try { appId = SearchGog(term, who); } catch (Exception ex) { Warn(who + "GOG: " + ex.Message); }
+        if (appId == null) appId = SearchEpic(term, who);
+        return appId;
+    }
+
+    // ---------- Otros nombres del juego, leídos de sus archivos ----------
+    // Si el nombre de la carpeta no da resultado: nombre de producto del .exe, el propio .exe,
+    // la carpeta <Juego>_Data de Unity, package.json de NW.js/Electron y el recibo de itch.io.
+    static readonly HashSet<string> GenericNames = new HashSet<string> {
+        "nw", "nwjs", "electron", "unity", "unityplayer", "godot", "godotengine", "game", "games", "launcher", "app", "application",
+        "player", "main", "start", "play", "default", "bootstrap", "chromium", "html5", "ue4", "ue5", "unrealengine", "win64", "win32",
+        "windows", "release", "build", "index", "nodewebkit", "gamemaker", "rpgmaker", "rpgmv", "rpgmz", "construct", "renpy", "love"
+    };
+
+    static List<string> AltNames(string id, GameEntry g)
+    {
+        var found = new List<string>();
+        string dir = GameDir(id);
+        if (!Directory.Exists(dir)) return found;
+        try {
+            if (g.Exe != null) {
+                string exe = Path.Combine(dir, g.Exe);
+                if (File.Exists(exe)) {
+                    try { var vi = FileVersionInfo.GetVersionInfo(exe); found.Add(vi.ProductName); found.Add(vi.FileDescription); } catch { }
+                    found.Add(Path.GetFileNameWithoutExtension(exe));
+                    foreach (var d in Directory.GetDirectories(Path.GetDirectoryName(exe), "*_Data")) found.Add(Path.GetFileName(d).Substring(0, Path.GetFileName(d).Length - 5));
+                }
+            }
+            foreach (var rel in new[] { "package.json", @"resources\app\package.json", @"package.nw\package.json", @"www\package.json" }) {
+                string pj = Path.Combine(dir, rel);
+                if (!File.Exists(pj) || new FileInfo(pj).Length > 200000) continue;
+                try {
+                    var json = Json.DeserializeObject(File.ReadAllText(pj, Encoding.UTF8)) as Dictionary<string, object>;
+                    found.Add(Str(json, "productName")); found.Add(Str(Dict(json, "window"), "title")); found.Add(Str(json, "name"));
+                } catch { }
+            }
+            string receipt = Path.Combine(dir, @".itch\receipt.json.gz");
+            if (File.Exists(receipt)) {
+                try {
+                    using (var fs = File.OpenRead(receipt))
+                    using (var gz = new System.IO.Compression.GZipStream(fs, System.IO.Compression.CompressionMode.Decompress))
+                    using (var sr = new StreamReader(gz, Encoding.UTF8)) {
+                        var json = Json.DeserializeObject(sr.ReadToEnd()) as Dictionary<string, object>;
+                        found.Insert(0, Str(Dict(json, "game"), "title"));   // el más fiable: va primero
+                    }
+                } catch { }
+            }
+        } catch { }
+        string folderNorm = Norm(PrettyName(id));
+        var seen = new HashSet<string> { folderNorm, Norm(g.Title) };
+        var result = new List<string>();
+        foreach (var raw in found) {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            string n = raw.Replace('-', ' ').Replace('_', ' ').Trim();
+            string k = Norm(n);
+            if (k.Length < 3 || GenericNames.Contains(k) || !seen.Add(k)) continue;
+            result.Add(n);
+            if (result.Count >= 3) break;
+        }
+        return result;
+    }
+
+    // ---------- SteamGridDB (solo portada, último recurso) ----------
+    // Clave de MelloDream, incluida de serie. ClaveSteamGridDB= en el .ini la sustituye si se pone otra.
+    const string DefaultSgdbKey = "43329a6cd9518a1338e5a7900f4782a7";
+    static string SgdbKeyInUse { get { return cfg.SgdbKey != "" ? cfg.SgdbKey : DefaultSgdbKey; } }
     static Dictionary<string, object> SgdbGet(string path)
     {
         using (var wc = NewClient()) {
-            wc.Headers[HttpRequestHeader.Authorization] = "Bearer " + cfg.SgdbKey;
+            wc.Headers[HttpRequestHeader.Authorization] = "Bearer " + SgdbKeyInUse;
             return (Dictionary<string, object>)Json.DeserializeObject(wc.DownloadString("https://www.steamgriddb.com/api/v2" + path));
         }
     }
@@ -1786,7 +1996,7 @@ public static class App
             return file;
         } catch (Exception ex) {
             var we = ex as WebException; var resp = we != null ? we.Response as HttpWebResponse : null;
-            if (resp != null && resp.StatusCode == HttpStatusCode.Unauthorized) Error(who + "SteamGridDB rechaza la clave (¿mal copiada?). Revísala en Ajustes");
+            if (resp != null && resp.StatusCode == HttpStatusCode.Unauthorized) Error(who + "SteamGridDB rechaza la clave (¿desactivada o mal copiada?)");
             else Warn(who + "fallo en SteamGridDB: " + ex.GetType().Name + ": " + ex.Message);
         }
         return null;
@@ -1801,7 +2011,18 @@ public static class App
         var m = Regex.Match(value, @"/app/(\d{1,10})");
         if (!m.Success) m = Regex.Match(value, @"^(\d{1,10})$");
         if (m.Success) appId = m.Groups[1].Value;
-        else if (IsGog(value)) appId = value;
+        else if (IsGog(value) || IsEpic(value)) appId = value;
+        else if (Regex.IsMatch(value, @"store\.epicgames\.com/", RegexOptions.IgnoreCase)) {
+            // Enlace de Epic: store.epicgames.com/es-ES/p/<slug> → se busca el slug en egdata
+            var e2 = Regex.Match(value, @"store\.epicgames\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?p/([a-z0-9-]+)", RegexOptions.IgnoreCase);
+            if (!e2.Success) return new { ok = false, error = "Ese enlace de Epic no es la página de un juego" };
+            string slug = e2.Groups[1].Value.ToLowerInvariant();
+            try {
+                var hit = EpicSearch(slug.Replace('-', ' '), 20).FirstOrDefault(o => string.Equals(Str(o, "productSlug"), slug, StringComparison.OrdinalIgnoreCase));
+                if (hit != null) appId = "epic:" + Str(hit, "id").ToLowerInvariant();
+            } catch (Exception ex) { return new { ok = false, error = "No pude consultar Epic: " + ex.Message }; }
+            if (appId == null) return new { ok = false, error = "No encuentro ese juego en Epic" };
+        }
         else {
             // Enlace de GOG: gog.com/es/game/<slug> → se busca el slug en el catálogo
             var g2 = Regex.Match(value, @"gog\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?game/([a-z0-9_]+)", RegexOptions.IgnoreCase);
@@ -1814,7 +2035,7 @@ public static class App
                 if (appId == null) return new { ok = false, error = "No encuentro ese juego en GOG" };
             }
         }
-        if (appId == null) return new { ok = false, error = "Pega un enlace de Steam o GOG, o un AppID de Steam (solo números)" };
+        if (appId == null) return new { ok = false, error = "Pega un enlace de Steam, GOG o Epic, o un AppID de Steam (solo números)" };
         if (passed) {
             string key = Norm(id); PassedEntry p;
             if (!db.Passed.TryGetValue(key, out p)) { p = new PassedEntry(); db.Passed[key] = p; }
@@ -1823,7 +2044,7 @@ public static class App
             GameEntry g; if (!db.Games.TryGetValue(id, out g)) return new { ok = false, error = "Juego desconocido" };
             g.AppId = appId; g.Img = null; g.ImageTried = false;
         }
-        Log("INFO", "[" + id + "] Corregido a mano: " + (IsGog(appId) ? "GOG " : "AppID ") + appId);
+        Log("INFO", "[" + id + "] Corregido a mano: " + StoreLabel(appId) + " " + appId);
         FetchImage(id, passed, true);   // portada y nombre de la tienda
         return new { ok = true, state = State() };
     }

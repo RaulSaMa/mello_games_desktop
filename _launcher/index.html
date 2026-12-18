@@ -476,8 +476,9 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
 
     <div class="set-page" data-p="steam">
       <h3>Tiendas</h3>
-      <p class="lead">De dónde salen las portadas y la ficha de cada juego: primero Steam; si no está, GOG;
-        y si tampoco, SteamGridDB (solo la portada, si pones tu clave).</p>
+      <p class="lead">De dónde salen las portadas y la ficha de cada juego: primero Steam; si no está, GOG; luego Epic;
+        y si tampoco, SteamGridDB (solo la portada). Si el nombre de la carpeta no da resultado, se prueba con los nombres
+        que aparecen en los archivos del juego.</p>
       <div class="field">
         <label for="sLang">Idioma de las descripciones</label>
         <select class="sel" id="sLang" data-k="idioma">
@@ -495,14 +496,6 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
           <option value="fr">Francia</option><option value="de">Alemania</option><option value="it">Italia</option><option value="pt">Portugal</option><option value="br">Brasil</option>
         </select>
         <div class="hint">Al cambiar idioma o país, las fichas guardadas se vuelven a descargar.</div>
-      </div>
-      <div class="field">
-        <label for="sSgdb">Clave de SteamGridDB (opcional)</label>
-        <div class="row"><input class="inp" id="sSgdb" type="password" spellcheck="false" autocomplete="off" placeholder="Sin clave: no se usa" style="flex:1">
-          <button class="btn" id="sSgdbSave">Guardar</button></div>
-        <div class="hint">Gratis: crea una cuenta en steamgriddb.com → Preferencias → API y copia aquí la clave.
-          Solo se usa para la portada de los juegos que no están ni en Steam ni en GOG. Se guarda en tu Aurora.ini, que no se sube a ningún sitio.
-          Déjala vacía y guarda para dejar de usarla.</div>
       </div>
     </div>
 
@@ -710,7 +703,7 @@ function renderHero(){
       <div class="actions">
         ${playable ? `<button class="btn primary" data-a="play">${running ? "▶ En marcha" : played ? "▶ Continuar" : "▶ Jugar"}</button>` : ""}
         ${passed ? "" : `<button class="btn" data-a="folder">📁 Carpeta</button>`}
-        ${i.appId ? `<button class="btn" data-a="steam">${i.store === "gog" ? "GOG" : "Steam"} ↗</button>` : ""}
+        ${i.appId ? `<button class="btn" data-a="steam">${storeName(i.store)} ↗</button>` : ""}
         ${passed ? "" : `<button class="btn" data-a="done">✓ Pasado</button>`}
         <span class="more"><button class="btn" data-a="more" title="Más opciones">⋯</button>
           <span class="menu" hidden>
@@ -790,7 +783,9 @@ async function refreshPlaying(){
 // ---------- Corregir el juego desde la ficha (para nombres de carpeta raros) ----------
 let fixT, fixSeq = 0;
 const appIdOf = v => (v.match(/\/app\/(\d{1,10})/) || v.match(/^\s*(\d{1,10})\s*$/) || [])[1]
-  || (/gog\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?game\/[a-z0-9_]+/i.test(v) ? v.trim() : undefined);   // enlace de GOG: lo resuelve Aurora
+  || (/gog\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?game\/[a-z0-9_]+/i.test(v) || /store\.epicgames\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?p\/[a-z0-9-]+/i.test(v)
+      ? v.trim() : undefined);   // enlace de GOG o Epic: lo resuelve Aurora
+const storeName = s => s === "gog" ? "GOG" : s === "epic" ? "Epic" : "Steam";
 function openFix(g, passed){
   const box = $("#fix"), inp = $("#fixIn"); if(!box) return;
   box.hidden = false; inp.value = g.title; inp.focus(); inp.select(); searchFix(g, passed);
@@ -806,13 +801,13 @@ function openFix(g, passed){
 async function searchFix(g, passed){
   const list = $("#fixList"), term = $("#fixIn").value.trim(), seq = ++fixSeq;
   const id = appIdOf(term);
-  if(id){ list.innerHTML = `<li class="hint">Pulsa Enter para usar ${/gog\.com/i.test(id) ? "este enlace de GOG" : "el AppID " + esc(id)}</li>`; return; }
+  if(id){ list.innerHTML = `<li class="hint">Pulsa Enter para usar ${/gog\.com/i.test(id) ? "este enlace de GOG" : /epicgames\.com/i.test(id) ? "este enlace de Epic" : "el AppID " + esc(id)}</li>`; return; }
   if(term.length < 2){ list.innerHTML = ""; return; }
   const r = await api("/api/suggest", {term}).catch(() => ({items:[]}));
   if(seq !== fixSeq || !$("#fixList")) return;
   list.innerHTML = r.items.length
-    ? r.items.map(s => `<li data-id="${esc(s.id)}"><img src="${esc(s.img||"")}" alt=""><span>${esc(s.name)}</span><em class="store">${s.store === "gog" ? "GOG" : "Steam"}</em></li>`).join("")
-    : `<li class="hint">Nada en Steam ni en GOG con ese nombre. Prueba con menos palabras, o ponle una imagen propia.</li>`;
+    ? r.items.map(s => `<li data-id="${esc(s.id)}"><img src="${esc(s.img||"")}" alt=""><span>${esc(s.name)}</span><em class="store">${storeName(s.store)}</em></li>`).join("")
+    : `<li class="hint">Nada en Steam, GOG ni Epic con ese nombre. Prueba con menos palabras, o ponle una imagen propia.</li>`;
   list.querySelectorAll("li[data-id]").forEach(li => li.onclick = () => applyFix(g, passed, li.dataset.id));
 }
 // Tras corregir, la ficha de arriba se vuelve a cargar con los datos nuevos (el juego puede haber cambiado de nombre)
@@ -1028,7 +1023,7 @@ function fillSettings(s){
     return row;
   }));
   S("#sPasados").value = s.pasadosFile; S("#sPasadosPath").textContent = s.pasadosPath;
-  S("#sLang").value = s.language; S("#sCountry").value = s.country; S("#sSgdb").value = s.sgdbKey || "";
+  S("#sLang").value = s.language; S("#sCountry").value = s.country;
   S("#sParticles").value = s.particles; S("#sParticlesVal").textContent = s.particles + " %";
   SA('.opts[data-k="almarcarpasado"] .opt').forEach(b => b.classList.toggle("on", b.dataset.v === s.onPassed));
   SA('.opts[data-k="tema"] .opt').forEach(b => b.classList.toggle("on", b.dataset.v === s.theme));
@@ -1082,8 +1077,6 @@ SA(".tgl").forEach(t => t.onclick = () => save(t.dataset.k, t.classList.contains
 SA(".inp[data-k], .sel[data-k]").forEach(i => i.onchange = () => i.value.trim() && save(i.dataset.k, i.value.trim()));
 S("#sParticles").oninput = e => { setStarDensity(e.target.value); S("#sParticlesVal").textContent = e.target.value + " %"; };
 S("#sParticles").onchange = e => save("particulas", e.target.value);
-S("#sSgdbSave").onclick = () => save("clavesteamgriddb", S("#sSgdb").value.trim());   // vacía también vale: la quita
-S("#sSgdb").onkeydown = e => { if(e.key === "Enter") S("#sSgdbSave").click(); };
 S("#sJunk").onclick = e => { const b = e.target.closest("button[data-i]"); if(!b) return;
   junk.splice(+b.dataset.i, 1); save("archivosbasura", junk.join("|")); };
 const addJunk = () => { const v = S("#sJunkNew").value.trim().replace(/[\\/|]/g, ""); if(!v) return;
@@ -1104,7 +1097,7 @@ function drawSug(items){
   if(sugSel >= sug.length) sugSel = 0;
   $("#addSug").innerHTML = sug.map((s,i) => s.typed
     ? `<li class="typed ${i===sugSel?"sel":""}" data-i="${i}"><img alt=""><span class="nm">➕ Añadir «${esc(s.name)}» tal cual</span></li>`
-    : `<li class="${i===sugSel?"sel":""} ${s.passed?"dis":""}" data-i="${i}"><img src="${esc(s.img||"")}" alt=""><span class="nm">${esc(s.name)}</span>${s.passed?"<em>ya en pasados</em>":`<em>${s.store === "gog" ? "GOG" : "Steam"}</em>`}</li>`).join("");
+    : `<li class="${i===sugSel?"sel":""} ${s.passed?"dis":""}" data-i="${i}"><img src="${esc(s.img||"")}" alt=""><span class="nm">${esc(s.name)}</span>${s.passed?"<em>ya en pasados</em>":`<em>${storeName(s.store)}</em>`}</li>`).join("");
 }
 $("#addPassed").onclick = e => { e.stopPropagation(); $("#addBox").classList.contains("show") ? closeAdd() : openAdd(); };
 $("#addBox").onclick = e => e.stopPropagation();
