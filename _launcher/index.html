@@ -4,13 +4,7 @@
 <meta charset="utf-8">
 <title>Aurora</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230B1030'/%3E%3Cstop offset='1' stop-color='%232A1760'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%2338BDF8'/%3E%3Cstop offset='1' stop-color='%23A78BFA'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='256' height='256' rx='56' fill='url(%23a)'/%3E%3Cpath d='M34 178C78 96 128 160 222 76' stroke='url(%23b)' stroke-width='40' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='70' cy='62' r='12' fill='%23fff'/%3E%3C/svg%3E">
-<meta name="theme-color" id="themeColor" content="#070A1F">
-<script>
-// Tema sin parpadeo al abrir. theme-color tiñe la barra de título de la ventana de Edge con el fondo del tema.
-const THEME_BG = {clasica:"#000000", boreal:"#070A1F", lavanda:"#0A0616", monograma:"#000000"};
-document.documentElement.dataset.theme = localStorage.getItem("tema") || "boreal";
-document.getElementById("themeColor").content = THEME_BG[document.documentElement.dataset.theme] || THEME_BG.boreal;
-</script>
+<script>document.documentElement.dataset.theme = localStorage.getItem("tema") || "boreal";  // sin parpadeo al abrir</script>
 <style>
   /* ---- temas: se eligen en Ajustes → Ventana y se guardan en el .ini (Tema=) ---- */
   :root{ --muted:#8e8e96; --radius:12px;
@@ -200,7 +194,7 @@ document.getElementById("themeColor").content = THEME_BG[document.documentElemen
   #brand:hover{transform:translateY(-1px)}
   #brand svg{width:40px; height:40px; flex:none; filter:drop-shadow(0 6px 18px color-mix(in srgb,var(--ok) 45%,transparent)); transition:transform .3s}
   #brand:hover svg{transform:rotate(-6deg) scale(1.05)}
-  #brand .word{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; font-size:34px; font-weight:400; line-height:1;
+  #brand .word{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; font-size:40px; font-weight:400; line-height:1;
     letter-spacing:.36em; margin-right:-.36em; text-transform:uppercase;
     background:linear-gradient(100deg,var(--ok) 0%,var(--ok2) 30%,#fff 45%,var(--ok2) 60%,var(--ok) 100%); background-size:250% 100%;
     -webkit-background-clip:text; background-clip:text; color:transparent;
@@ -727,8 +721,7 @@ const aliveTimer = setInterval(async () => {
   } catch { if(++aliveFails >= 3 && !updating){ clearInterval(aliveTimer); closeWindow(); } }
 }, 1000);
 let cfg = {onPassed:"papelera"};
-function applyTheme(t){ if(!t) return; document.documentElement.dataset.theme = t; $("#themeColor").content = THEME_BG[t] || THEME_BG.boreal;
-  try{ localStorage.setItem("tema", t); }catch{} }
+function applyTheme(t){ if(!t) return; document.documentElement.dataset.theme = t; try{ localStorage.setItem("tema", t); }catch{} }
 api("/api/config").then(c => { cfg = c; applyTheme(c.theme); }).catch(() => {});
 
 // ---------- Ajustes ----------
