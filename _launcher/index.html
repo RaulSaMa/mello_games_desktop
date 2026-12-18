@@ -705,7 +705,8 @@ function renderHero(){
       ${desc ? `<p class="desc">${esc(desc)}</p>` : ""}
       <div class="actions">
         ${playable ? `<button class="btn primary" data-a="play">${running ? "▶ En marcha" : played ? "▶ Continuar" : "▶ Jugar"}</button>` : ""}
-        ${passed ? "" : `<button class="btn" data-a="folder">📁 Carpeta</button>`}
+        ${passed && g.folder ? `<button class="btn" data-a="restore" title="Su carpeta sigue en la biblioteca: vuelve a pendientes tal cual">↩ Volver a pendientes</button>` : ""}
+        ${!passed || g.folder ? `<button class="btn" data-a="folder">📁 Carpeta</button>` : ""}
         ${i.appId ? `<button class="btn" data-a="steam">${storeName(i.store)} ↗</button>` : ""}
         ${passed ? "" : `<button class="btn" data-a="done">✓ Pasado</button>`}
         <span class="more"><button class="btn" data-a="more" title="Más opciones">⋯</button>
@@ -713,7 +714,7 @@ function renderHero(){
             <button data-a="fix">✎ ${i.appId ? "No es este juego: corregir" : "Buscar el juego a mano"}</button>
             <button data-a="img">🖼 Poner una imagen propia</button>
             <button data-a="rename">✏️ Cambiar el nombre</button>
-            ${passed ? `<button data-a="unpass" class="danger">🗑 Quitar de pasados</button>` : ""}
+            ${passed && !g.folder ? `<button data-a="unpass" class="danger">🗑 Quitar de pasados</button>` : ""}
           </span></span>
       </div></div></div>`;
     box.classList.add("show");
@@ -739,7 +740,8 @@ function renderHero(){
       if(a === "rename"){ renameGame(g, passed, box.querySelector(".now h3")); return; }
       if(a === "play") launch(g, tile);
       if(a === "done") armButton(b, () => markDone(g, document.querySelector(`#pending [data-id="${CSS.escape(g.id)}"]`)));
-      if(a === "folder"){ const r = await api("/api/folder",{id:g.id}); if(!r.ok) toast(r.error,true); }
+      if(a === "restore") unpass(g);
+      if(a === "folder"){ const r = await api("/api/folder",{id: passed ? g.folder : g.id}); if(!r.ok) toast(r.error,true); }
       if(a === "steam"){ const r = await api("/api/steam",{id:g.id, passed:passed?1:0}); if(!r.ok) toast(r.error,true); }
     });
     // Descripción: 3 líneas; si hay más, clic para verla entera
@@ -862,7 +864,9 @@ async function unpass(g){
   const r = await api("/api/removepassed", {title:g.id}).catch(() => ({error:"Sin conexión"}));
   if(!r.ok){ toast(r.error || "No se pudo quitar", true); return; }
   delete infoCache["p:" + g.id];
-  sel = null; state = r.state; render();
+  state = r.state;
+  sel = g.folder && state.pending.some(x => x.id === g.folder) ? {id: g.folder, passed: false} : null;   // vuelve arriba como pendiente
+  $("#playing").dataset.key = ""; render();
   toast(r.back ? `«${g.title}» vuelve a pendientes` : `«${g.title}» quitado de pasados`);
 }
 async function customImage(g, passed){

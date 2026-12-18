@@ -419,7 +419,7 @@ public static class App
     }
 
     // ---------- Actualizaciones (solo si el programa está dentro de un clon de git) ----------
-    public const string AppVersion = "1.14";
+    public const string AppVersion = "1.15";
     static string GitExe;                       // null = sin git o sin .git: no hay actualizaciones
     static readonly object UpdLock = new object();
     static bool updBusy;
@@ -1378,9 +1378,13 @@ public static class App
                 img = ImgUrl(kv.Value.Img), tried = kv.Value.ImageTried, hasExe = kv.Value.Exe != null || kv.Value.Steam,
                 lastPlayed = kv.Value.LastPlayed
             }).ToList();
+        // Pasados cuya carpeta sigue en la biblioteca (nombre normalizado → carpeta): pueden volver a pendientes
+        var kept = new Dictionary<string, string>();
+        foreach (var kv in db.Games.Where(kv => IsPassed(kv.Key, kv.Value, set))) { kept[Norm(kv.Key)] = kv.Key; kept[Norm(kv.Value.Title)] = kv.Key; }
         var passed = Enumerable.Reverse(pasados).Select(t => {
             PassedEntry p; db.Passed.TryGetValue(Norm(t), out p);
-            return new { id = t, title = t, img = p == null ? null : ImgUrl(p.Img), tried = p != null && p.ImageTried };
+            string folder; kept.TryGetValue(Norm(t), out folder);
+            return new { id = t, title = t, img = p == null ? null : ImgUrl(p.Img), tried = p != null && p.ImageTried, folder };
         }).ToList();
         return new { pending, passed, playing = Playing() };
     }
@@ -1554,8 +1558,9 @@ public static class App
 
         AppendPasado(g.Title);
         db.Passed[Norm(g.Title)] = new PassedEntry { AppId = g.AppId, Img = g.Img, ImageTried = !string.IsNullOrEmpty(g.Img) };
-        db.Games.Remove(id);
-        exeNamesCache.Remove(id);
+        // Si la carpeta sigue (mantener u otra carpeta), el juego se conserva con su portada, tienda y nombre:
+        // así puede volver a pendientes tal cual. Solo se olvida si su carpeta ya no existe.
+        if (!Directory.Exists(dir)) { db.Games.Remove(id); exeNamesCache.Remove(id); }
         SaveDb();
         return State();
     }
