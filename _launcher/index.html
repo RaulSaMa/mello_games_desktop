@@ -6,7 +6,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230B1030'/%3E%3Cstop offset='1' stop-color='%232A1760'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%2338BDF8'/%3E%3Cstop offset='1' stop-color='%23A78BFA'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='256' height='256' rx='56' fill='url(%23a)'/%3E%3Cpath d='M34 178C78 96 128 160 222 76' stroke='url(%23b)' stroke-width='40' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='70' cy='62' r='12' fill='%23fff'/%3E%3C/svg%3E">
 <script>
 // Tema sin parpadeo al abrir. "ciclo" = pasa por los cuatro temas, uno tras otro (ver applyTheme)
-const CYCLE = ["boreal", "clasica", "lavanda", "monograma"], CYCLE_MS = 3 * 60e3;   // = duración de la transición (ver CSS)
+const CYCLE = ["boreal", "clasica", "lavanda", "monograma"], CYCLE_MS = 60e3;   // 1 minuto por tema = duración de la transición (ver CSS)
 const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
 (() => { const t = localStorage.getItem("tema") || "boreal", h = document.documentElement;
   if(t === "ciclo"){ h.dataset.theme = cycleNow(); h.dataset.cycle = "1"; } else h.dataset.theme = t; })();
@@ -35,10 +35,10 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
     --g1:#A5F3FC; --g2:#C4B5FD; --b1:#7C3AED; --b2:#67E8F9; --b3:#8B5CF6; }
   html[data-theme="monograma"]{ --bg:#000; --tile:#18181F; --text:#FAFAFA; --ok:#67E8F9; --ok-hi:#A5F3FC; --ok2:#C084FC; --ink:#0A0A12;
     --g1:#67E8F9; --g2:#C084FC; --b1:#67E8F9; --b2:#C084FC; --b3:#6366F1; }
-  /* Tema ciclo: siempre en transición. Cada 3 minutos pasa al siguiente tema y la mezcla dura esos mismos 3 minutos,
-     así nunca se queda quieto (vuelta completa: 12 minutos). Si cambias CYCLE_MS, cambia también este tiempo. */
-  html[data-cycle]{ transition:--bg 180s linear, --tile 180s linear, --text 180s linear, --ok 180s linear, --ok-hi 180s linear,
-    --ok2 180s linear, --ink 180s linear, --g1 180s linear, --g2 180s linear, --b1 180s linear, --b2 180s linear, --b3 180s linear }
+  /* Tema ciclo: siempre en transición. Cada minuto pasa al siguiente tema y la mezcla dura ese mismo minuto,
+     así nunca se queda quieto (vuelta completa: 4 minutos). Si cambias CYCLE_MS, cambia también este tiempo. */
+  html[data-cycle]{ transition:--bg 60s linear, --tile 60s linear, --text 60s linear, --ok 60s linear, --ok-hi 60s linear,
+    --ok2 60s linear, --ink 60s linear, --g1 60s linear, --g2 60s linear, --b1 60s linear, --b2 60s linear, --b3 60s linear }
   *{box-sizing:border-box}
   html,body{height:100%}
   body{margin:0; overflow:hidden; color:var(--text); background:var(--bg); transition:background .5s; display:flex; flex-direction:column;
@@ -124,12 +124,14 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
 
   /* ---- Jugando (banda superior) ---- */
   #playing{flex:none; display:none; margin:2px 0 10px}
-  #playing.show{display:block; animation:arrive .4s}
+  #playing.show{display:block; animation:fadein .3s}
+  .now.arriving{animation:fadein .35s}   /* solo fundido: sin cambiar de tamaño */
   /* Caja de arriba a todo lo ancho: portada | ficha | capturas (ocupan todo el espacio que queda a la derecha) */
-  .now{position:relative; display:grid; grid-template-columns:auto minmax(380px,680px) minmax(0,1fr); gap:0 30px; padding:22px; border-radius:22px;
-    align-items:stretch; background:#ffffff0b; border:1px solid #ffffff1a; backdrop-filter:blur(24px); box-shadow:0 20px 60px #000a}
+  .now{position:relative; display:grid; grid-template-columns:auto minmax(340px,600px) minmax(0,1fr); gap:0 30px; padding:24px; border-radius:22px;
+    align-items:start; background:#ffffff0b; border:1px solid #ffffff1a; backdrop-filter:blur(24px); box-shadow:0 20px 60px #000a}
   .now.noshots{grid-template-columns:auto minmax(0,1fr)}
-  .now > .tile{align-self:start; width:clamp(340px,27vw,500px)}
+  .now > .tile{align-self:start; width:clamp(400px,33vw,640px)}
+  .now .text{align-self:stretch}
   .now .text{display:flex; flex-direction:column; gap:12px; min-width:0}
   .status{display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700; letter-spacing:2px; text-transform:uppercase; color:var(--muted)}
   .status .dot{width:9px; height:9px; border-radius:50%; background:#8e8e96}
@@ -155,17 +157,17 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
     color:#fff; background:#0006; opacity:0; transition:opacity .2s; text-shadow:0 4px 20px #000}
   .now > .tile.playable:hover .art::before{opacity:1}
   .now > .tile:not(.playable){cursor:default}
-  /* Capturas: ocupan toda la columna de la derecha; pasan solas cada 6 s (se paran con el ratón encima) */
-  @media (max-width:1250px){ .now, .now.noshots{grid-template-columns:auto minmax(0,1fr)} .now .sidegal{display:none} }
-  .sidegal{position:relative; min-height:220px; border-radius:16px; overflow:hidden; background:#0006; cursor:zoom-in; box-shadow:0 8px 24px #000}
-  .sidegal img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; opacity:0; transition:opacity .5s}
-  .sidegal .sg{position:absolute; top:50%; transform:translateY(-50%); z-index:1; width:42px; height:42px; padding:0; border-radius:50%; border:0;
-    background:#0009; color:#fff; font-size:26px; line-height:1; cursor:pointer; opacity:0; transition:opacity .2s, background .2s; display:grid; place-items:center}
-  .sidegal:hover .sg{opacity:1} .sidegal .sg:hover{background:color-mix(in srgb,var(--ok) 50%,#000)}
-  .sidegal .sg.prev{left:12px} .sidegal .sg.next{right:12px} .sidegal [hidden]{display:none}
-  .sidegal .dots{position:absolute; bottom:12px; left:0; right:0; z-index:1; display:flex; justify-content:center; gap:6px}
-  .sidegal .dots i{width:7px; height:7px; border-radius:50%; background:#fff6; transition:background .2s, transform .2s}
-  .sidegal .dots i.on{background:#fff; transform:scale(1.3)}
+  /* Capturas: rejilla de miniaturas 16:9 en la columna derecha (hasta 6; la última dice "+N" si hay más). Clic = visor */
+  @media (max-width:1300px){ .now, .now.noshots{grid-template-columns:auto minmax(0,1fr)} .now .shotgrid{display:none} }
+  /* contain:size → la rejilla no aporta altura: ocupa el alto que marcan portada y ficha, y lo que no cabe se oculta */
+  .shotgrid{position:relative; display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; align-content:start;
+    align-self:stretch; contain:size; overflow:hidden; padding:4px; margin:-4px}
+  .shotgrid button{all:unset; position:relative; aspect-ratio:16/9; border-radius:10px; overflow:hidden; background:#0006; cursor:zoom-in;
+    box-shadow:0 6px 16px #0009; transition:transform .2s, box-shadow .2s}
+  .shotgrid button:hover{transform:scale(1.04); box-shadow:0 14px 30px #000; z-index:1}
+  .shotgrid img{width:100%; height:100%; object-fit:cover; display:block; animation:fadein .4s}
+  .shotgrid button[hidden], .shotgrid .plus[hidden]{display:none}
+  .shotgrid .plus{position:absolute; inset:0; display:grid; place-items:center; background:#000a; font-size:22px; font-weight:700}
   /* Menú ⋯: lo que se usa poco (corregir el juego, imagen propia) fuera de la vista */
   .now .more{position:relative}
   .now .more .btn{padding:11px 14px; font-size:17px; line-height:1}
@@ -511,7 +513,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
           <button class="opt" data-v="boreal"><i class="sw" style="background:linear-gradient(90deg,#0B1030 0 34%,#38BDF8 34% 67%,#A78BFA 67%)"></i><b>Noche boreal</b><span>Azul marino, celeste y lila.</span></button>
           <button class="opt" data-v="lavanda"><i class="sw" style="background:linear-gradient(90deg,#120B24 0 34%,#7C3AED 34% 67%,#A5F3FC 67%)"></i><b>Amanecer lavanda</b><span>Morado con brillo celeste.</span></button>
           <button class="opt" data-v="monograma"><i class="sw" style="background:linear-gradient(90deg,#0A0A12 0 34%,#67E8F9 34% 67%,#C084FC 67%)"></i><b>Monograma</b><span>Negro con celeste y violeta.</span></button>
-          <button class="opt" data-v="ciclo"><i class="sw cyc"></i><b>Ciclo boreal</b><span>Siempre en movimiento: va fundiendo muy despacio un tema con el siguiente (vuelta completa en 12 minutos).</span></button>
+          <button class="opt" data-v="ciclo"><i class="sw cyc"></i><b>Ciclo boreal</b><span>Siempre en movimiento: va fundiendo un tema con el siguiente (un minuto por tema, vuelta completa en 4).</span></button>
         </div>
       </div>
       <div class="field">
@@ -675,33 +677,31 @@ function heroStatus(){
   if(p?.id === g.id) return p.running ? "Jugando ahora" : "Última partida · " + ago(p.lastPlayed);
   return g.lastPlayed ? "Última partida · " + ago(g.lastPlayed) : "Pendiente";
 }
+// La caja se dibuja de una vez cuando ya está la ficha: así no cambia de alto dos veces (y la rejilla de abajo
+// no se recoloca dos veces). Mientras llega, se queda lo anterior.
+let heroSeq = 0;
 function renderHero(){
   const box = $("#playing");
   hero = heroTarget();
-  box.classList.toggle("show", !!hero);
-  if(!hero){ box.innerHTML = ""; box.dataset.key = ""; return; }
-  const {g, passed} = hero, key = (passed ? "p:" : "g:") + g.id, same = box.dataset.key === key;
-  box.dataset.key = key;
-  const running = heroRunning(), playable = !passed && g.hasExe !== false;
-  const played = !passed && (state.playing?.id === g.id || g.lastPlayed);
-  clearInterval(sideTimer);
-  box.innerHTML = `<div class="now noshots${same ? "" : " arriving"}">
+  const seq = ++heroSeq;
+  if(!hero){ box.classList.remove("show"); box.innerHTML = ""; box.dataset.key = ""; return; }
+  const {g, passed} = hero, key = (passed ? "p:" : "g:") + g.id;
+  getInfo(g, passed).then(i => {
+    if(seq !== heroSeq) return;                 // mientras tanto se eligió otro juego
+    const same = box.dataset.key === key;
+    box.dataset.key = key;
+    const running = heroRunning(), playable = !passed && g.hasExe !== false;
+    const played = !passed && (state.playing?.id === g.id || g.lastPlayed);
+    const meta = [i.release, i.developers, i.price].filter(Boolean).map(esc);
+    if(i.recommendations) meta.push(`👍 <b>${i.recommendations.toLocaleString("es-ES")}</b> recomendaciones en Steam`);
+    const desc = i.error ? "" : decode(i.description);
+    const nShots = (i.screenshots || []).length;
+    box.innerHTML = `<div class="now noshots${same ? "" : " arriving"}">
       <div class="tile ${passed ? "passed" : "pending"}${playable ? " playable" : ""}${g.img ? "" : " noimg"}" title="${playable ? "Jugar a " + esc(g.title) : esc(g.title)}">
         <div class="art">${g.img ? `<img src="${g.img}" alt="">` : `<b>${esc(g.title)}</b>`}</div></div>
       <div class="text">
         <div class="status ${running ? "live" : ""}"><span class="dot"></span><span class="st">${heroStatus()}</span></div>
         <h3>${esc(g.title)}</h3>
-        <div id="nowBody"><span class="skeleton" style="display:block;width:60%"></span></div>
-      </div></div>`;
-  const tile = box.querySelector(".now > .tile");
-  if(playable) tile.onclick = () => launch(g, tile);
-  getInfo(g, passed).then(i => {
-    if(box.dataset.key !== key || !$("#nowBody")) return;
-    const meta = [i.release, i.developers, i.price].filter(Boolean).map(esc);
-    if(i.recommendations) meta.push(`👍 <b>${i.recommendations.toLocaleString("es-ES")}</b> recomendaciones en Steam`);
-    const desc = i.error ? "" : decode(i.description);
-    const nShots = (i.screenshots || []).length;
-    $("#nowBody").outerHTML = `
       ${meta.length ? `<div class="meta">${meta.join(" · ")}</div>` : ""}
       ${(i.genres||[]).length ? `<div class="chips">${i.genres.slice(0,6).map(x => `<span>${esc(x)}</span>`).join("")}</div>` : ""}
       ${desc ? `<p class="desc">${esc(desc)}</p>` : ""}
@@ -715,7 +715,10 @@ function renderHero(){
             <button data-a="fix">✎ ${i.appId ? "No es este juego: corregir" : "Buscar el juego a mano"}</button>
             <button data-a="img">🖼 Poner una imagen propia</button>
           </span></span>
-      </div>`;
+      </div></div></div>`;
+    box.classList.add("show");
+    const tile = box.querySelector(".now > .tile");
+    if(playable) tile.onclick = () => launch(g, tile);
     // El buscador de corrección va como panel flotante sobre la caja, no dentro de la ficha
     box.querySelector(".now").insertAdjacentHTML("beforeend", `<div class="fix" id="fix" hidden>
         <div class="fixhead"><span>${i.appId ? "Corregir el juego" : "Buscar el juego"}</span><button data-x="1" title="Cerrar (Esc)">✕</button></div>
@@ -740,7 +743,7 @@ function renderHero(){
     // Descripción: 3 líneas; si hay más, clic para verla entera
     const d = box.querySelector(".desc");
     if(d && d.scrollHeight > d.clientHeight + 2){ d.classList.add("long"); d.title = "Clic para ver la descripción entera";
-      d.onclick = () => { d.classList.toggle("open"); fit(); }; }
+      d.onclick = () => { d.classList.toggle("open"); const sg = box.querySelector(".shotgrid"); if(sg) fitShots(sg); fit(); }; }
     if(nShots) sideGallery(box.querySelector(".now"), i.screenshots);
     fit();
   });
@@ -748,28 +751,27 @@ function renderHero(){
 // Clic fuera del menú ⋯: se cierra
 document.addEventListener("click", e => { if(!e.target.closest(".more")) document.querySelectorAll(".now .menu").forEach(m => m.hidden = true); });
 
-// ---------- Capturas: grandes, en toda la columna derecha de la caja, una a una ----------
-let sideTimer = null;
+// ---------- Capturas: rejilla de miniaturas en la columna derecha; cualquiera abre el visor con todas ----------
 function sideGallery(now, list){
   now.classList.remove("noshots");
-  const gal = document.createElement("div"); gal.className = "sidegal";
-  gal.innerHTML = `<img alt=""><button class="sg prev" title="Anterior">‹</button><button class="sg next" title="Siguiente">›</button>
-    <span class="dots">${list.map(() => "<i></i>").join("")}</span>`;
+  const full = list.map(s => s.full);
+  const gal = document.createElement("div"); gal.className = "shotgrid";
+  gal.innerHTML = list.map(s => `<button title="Ver captura"><img src="${esc(s.thumb)}" alt="" loading="lazy"><span class="plus" hidden></span></button>`).join("");
+  gal.querySelectorAll("button").forEach((b, k) => b.onclick = () => openShots(full, k));
   now.insertBefore(gal, now.querySelector(".fix"));
-  const img = gal.querySelector("img"), dots = [...gal.querySelectorAll(".dots i")]; let k = 0;
-  const show = n => { k = (n + list.length) % list.length; img.style.opacity = 0;
-    setTimeout(() => { img.src = list[k].full; }, 250);
-    dots.forEach((d, j) => d.classList.toggle("on", j === k));
-    new Image().src = list[(k + 1) % list.length].full; };   // precarga la siguiente
-  img.onload = () => { img.style.opacity = 1; };
-  const restart = () => { clearInterval(sideTimer); if(list.length > 1) sideTimer = setInterval(() => {
-    if(!gal.isConnected){ clearInterval(sideTimer); return; } if(!gal.matches(":hover")) show(k + 1); }, 6000); };
-  gal.querySelector(".prev").onclick = e => { e.stopPropagation(); show(k - 1); restart(); };
-  gal.querySelector(".next").onclick = e => { e.stopPropagation(); show(k + 1); restart(); };
-  gal.onclick = () => openShots(list.map(s => s.full), k);
-  if(list.length < 2) gal.querySelectorAll(".sg, .dots").forEach(x => x.hidden = true);
-  show(0); restart();
+  fitShots(gal);
 }
+// Solo se muestran las miniaturas que caben enteras en el alto de la caja; la última visible dice "+N" si quedan más
+function fitShots(gal){
+  const bs = [...gal.querySelectorAll("button")];
+  bs.forEach(b => { b.hidden = false; b.querySelector(".plus").hidden = true; });
+  const H = gal.clientHeight;
+  const vis = bs.filter(b => b.offsetTop + b.offsetHeight <= H + 1);
+  bs.forEach(b => b.hidden = !vis.includes(b));
+  const rest = bs.length - vis.length;
+  if(rest > 0 && vis.length){ const p = vis.at(-1).querySelector(".plus"); p.textContent = "+" + (rest + 1); p.hidden = false; }
+}
+addEventListener("resize", () => { const g = document.querySelector(".shotgrid"); if(g) fitShots(g); });
 
 async function refreshPlaying(){
   const r = await api("/api/playing").catch(() => null); if(!r) return;
