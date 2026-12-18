@@ -8,8 +8,9 @@ Organizador y lanzador de escritorio para Windows de tus juegos instalados. Cada
 - **Jugar con un clic.** Detecta el ejecutable del juego. Si usas ColdClientLoader, lo lanza a través de él.
 - **Jugando.** Arriba se muestra el último juego que has abierto, con un indicador si sigue en marcha.
 - **Ficha.** Descripción, géneros, precio, recomendaciones y capturas de Steam.
-- **Pasado.** Se marca con doble clic: el primero pide confirmación con «¿Seguro?». Añade el título a `Pasados.txt` y, según la configuración, envía la carpeta a la papelera, la borra o la deja donde está.
-- **Añadir pasados a mano.** El botón **◇+** junto a «Pasados» abre un buscador con sugerencias de Steam (con miniatura). Si eliges una, se añade con su nombre y AppID exactos; si no, se añade tal como lo escribiste. En los dos casos, la portada y la ficha se completan solas.
+- **Tres listas.** **Instalados** (las carpetas de juegos), **Pendientes** (juegos que quieres jugar y aún no tienes, en `Pendientes.txt`) y **Pasados**. Están en una zona que se desplaza con la rueda o arrastrando con el ratón. Pendientes se puede ocultar en **⚙ Ajustes → Biblioteca**.
+- **Pasado.** Añade el título a `Pasados.txt` y, según la configuración, envía la carpeta a la papelera, la borra o la deja donde está. Con «mantener» va al primer clic; con papelera o borrar pide confirmación.
+- **Añadir pasados o pendientes a mano.** El botón **◇+** junto a «Pasados» o «Pendientes» abre un buscador con sugerencias de Steam (con miniatura). Si eliges una, se añade con su nombre y AppID exactos; si no, se añade tal como lo escribiste. En los dos casos, la portada y la ficha se completan solas.
 - **Recargar.** Detecta las carpetas nuevas y las limpia:
   - quita sufijos de webs de descarga del nombre;
   - borra los archivos `.url` y otros archivos de publicidad;

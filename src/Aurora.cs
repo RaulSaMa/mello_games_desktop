@@ -71,6 +71,7 @@ public class Config
     public int Particles = 100;                // estrellas del fondo, en % de la cantidad normal (0 = ninguna, máx. 1000)
     public string Browser = "edge";            // edge | predeterminado
     public bool Maximized = true;
+    public bool ShowWanted = true;             // sección "Pendientes" (juegos que quieres jugar, sin instalar)
 
     public const string FileName = "Aurora.ini";
     public const string LegacyName = "MelloIncrementales";   // nombre del programa hasta la v1.2
@@ -129,7 +130,7 @@ public class Config
     public static readonly Dictionary<string, string> IniKeys = new Dictionary<string, string> {
         { "tema", "Tema" }, { "carpetajuegos", "CarpetaJuegos" }, { "otrascarpetas", "OtrasCarpetas" }, { "archivopasados", "ArchivoPasados" }, { "puerto", "Puerto" },
         { "almarcarpasado", "AlMarcarPasado" }, { "limpiarcarpetas", "LimpiarCarpetas" }, { "sufijocarpeta", "SufijoCarpeta" },
-        { "archivosbasura", "ArchivosBasura" }, { "pais", "Pais" }, { "idioma", "Idioma" }, { "clavesteamgriddb", "ClaveSteamGridDB" }, { "particulas", "Particulas" }, { "navegador", "Navegador" }, { "maximizada", "Maximizada" }
+        { "archivosbasura", "ArchivosBasura" }, { "pais", "Pais" }, { "idioma", "Idioma" }, { "clavesteamgriddb", "ClaveSteamGridDB" }, { "particulas", "Particulas" }, { "navegador", "Navegador" }, { "maximizada", "Maximizada" }, { "mostrarpendientes", "MostrarPendientes" }
     };
 
     // Valida y aplica un valor. Devuelve el texto tal como debe quedar en el .ini, o null si no es válido.
@@ -160,6 +161,7 @@ public class Config
             case "particulas": int pc; if (!int.TryParse(v.TrimEnd('%'), out pc) || pc < 0 || pc > 1000) return null; Particles = pc; return pc.ToString();
             case "navegador": v = v.ToLowerInvariant(); if (v != "edge" && v != "predeterminado") return null; Browser = v; return v;
             case "maximizada": Maximized = Yes(v); return YesNo(Maximized);
+            case "mostrarpendientes": ShowWanted = Yes(v); return YesNo(ShowWanted);
         }
         return null;
     }
@@ -247,6 +249,8 @@ public class Config
             "; edge = ventana propia sin barras | predeterminado = navegador por defecto",
             "Navegador=" + Browser,
             "Maximizada=" + YesNo(Maximized),
+            "; Sección Pendientes: juegos que quieres jugar y aún no tienes instalados (lista en Pendientes.txt, junto a Pasados.txt)",
+            "MostrarPendientes=" + YesNo(ShowWanted),
             ""
         });
     }
@@ -334,7 +338,7 @@ public static class FolderPicker
 public static class App
 {
     static Config cfg;
-    static string AppDir, Root, DataDir, ImgDir, DbPath, PasadosPath;
+    static string AppDir, Root, DataDir, ImgDir, DbPath, PasadosPath, WantedPath;
     static Db db;
     static readonly object Lock = new object();
     static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
@@ -430,7 +434,7 @@ public static class App
     }
 
     // ---------- Actualizaciones (solo si el programa está dentro de un clon de git) ----------
-    public const string AppVersion = "1.16";
+    public const string AppVersion = "1.17";
     static string GitExe;                       // null = sin git o sin .git: no hay actualizaciones
     static readonly object UpdLock = new object();
     static bool updBusy;
@@ -556,6 +560,8 @@ public static class App
         if (Root.EndsWith(":")) Root += "\\";
         // El archivo de pasados es local del programa (junto al .ini), no de la carpeta de juegos
         PasadosPath = Path.IsPathRooted(cfg.PasadosFile) ? cfg.PasadosFile : Path.Combine(AppDir, cfg.PasadosFile);
+        // Pendientes (juegos que quieres jugar) va al lado de Pasados.txt
+        WantedPath = Path.Combine(Path.GetDirectoryName(PasadosPath) ?? AppDir, "Pendientes.txt");
     }
 
     // La limpieza renombra carpetas y borra archivos: no la dejamos actuar sobre carpetas del sistema.
@@ -728,7 +734,7 @@ public static class App
     // ---------- Ajustes desde la app ----------
     // Solo las opciones seguras de tocar desde la interfaz (puerto y sufijo quedan para el .ini).
     static readonly string[] EditableKeys = {
-        "tema", "archivopasados", "almarcarpasado", "limpiarcarpetas", "archivosbasura", "pais", "idioma", "clavesteamgriddb", "particulas", "navegador", "maximizada"
+        "tema", "archivopasados", "almarcarpasado", "limpiarcarpetas", "archivosbasura", "pais", "idioma", "clavesteamgriddb", "particulas", "navegador", "maximizada", "mostrarpendientes"
     };
 
     static object Settings()
@@ -738,7 +744,7 @@ public static class App
                 steam = Path.GetFileName(f).Equals("common", StringComparison.OrdinalIgnoreCase) }).ToArray(),
             pasadosFile = cfg.PasadosFile, pasadosPath = PasadosPath, theme = cfg.Theme, onPassed = cfg.OnPassed,
             cleanFolders = cfg.CleanFolders, junkFiles = string.Join("|", cfg.JunkFiles),
-            country = cfg.SteamCountry, language = cfg.SteamLanguage, particles = cfg.Particles, browser = cfg.Browser, maximized = cfg.Maximized,
+            country = cfg.SteamCountry, language = cfg.SteamLanguage, particles = cfg.Particles, browser = cfg.Browser, maximized = cfg.Maximized, showWanted = cfg.ShowWanted,
             iniPath = Path.Combine(AppDir, Config.FileName), logsPath = Path.Combine(DataDir, "logs"),
             version = AppVersion + (localCommit != "" ? " · " + localCommit : ""), updates = GitExe != null
         };
@@ -766,7 +772,7 @@ public static class App
         if (cfg.SteamCountry != oldCountry || cfg.SteamLanguage != oldLang) { // las fichas guardadas están en otro idioma/país
             try { foreach (var f in Directory.GetFiles(Path.Combine(DataDir, "info"), "*.json")) File.Delete(f); } catch { }
         }
-        return new { ok = true, settings = Settings(), state = key == "archivopasados" || key == "clavesteamgriddb" ? State() : null };
+        return new { ok = true, settings = Settings(), state = key == "archivopasados" || key == "clavesteamgriddb" || key == "mostrarpendientes" ? State() : null };
     }
 
     static void OpenPath(string what)
@@ -1017,7 +1023,7 @@ public static class App
                         case "/api/folder": result = OpenFolder(Arg(args, "id")); break;
                         case "/api/steam": result = OpenSteam(AppIdFor(Arg(args, "id"), Arg(args, "passed") == "1")); break;
                         case "/api/state": result = State(); break;
-                        case "/api/config": result = new { theme = cfg.Theme, particles = cfg.Particles, onPassed = cfg.OnPassed, gamesFolder = Root }; break;
+                        case "/api/config": result = new { theme = cfg.Theme, particles = cfg.Particles, onPassed = cfg.OnPassed, showWanted = cfg.ShowWanted, gamesFolder = Root }; break;
                         case "/api/front": BringToFront(); result = new { ok = true }; break;
                         case "/api/settings": result = Settings(); break;
                         case "/api/setsetting": result = SetSetting(Arg(args, "key"), Arg(args, "value")); break;
@@ -1027,7 +1033,12 @@ public static class App
                         case "/api/reload": Scan(); result = State(); break;
                         case "/api/launch": result = Launch(Arg(args, "id")); break;
                         case "/api/done": result = MarkDone(Arg(args, "id")); break;
-                        case "/api/rename": result = RenameGame(Arg(args, "id"), Arg(args, "passed") == "1", Arg(args, "title")); break;
+                        case "/api/rename": result = Arg(args, "list") == "w" ? RenameWanted(Arg(args, "id"), Arg(args, "title"))
+                                                   : RenameGame(Arg(args, "id"), Arg(args, "passed") == "1", Arg(args, "title")); break;
+                        case "/api/addwanted": result = AddWanted(Arg(args, "title"), Arg(args, "appid")); break;
+                        case "/api/removewanted": result = RemoveWanted(Arg(args, "title")); break;
+                        case "/api/wanteddone": result = WantedDone(Arg(args, "title")); break;
+                        case "/api/passedtowanted": result = PassedToWanted(Arg(args, "title")); break;
                         case "/api/removepassed": result = RemovePassed(Arg(args, "title")); break;
                         case "/api/addpassed": result = AddPassed(Arg(args, "title"), Arg(args, "appid")); break;
                         case "/api/setappid": result = SetAppId(Arg(args, "id"), Arg(args, "passed") == "1", Arg(args, "appid")); break;
@@ -1110,6 +1121,93 @@ public static class App
         File.AppendAllText(PasadosPath, prefix + title + "\r\n", new UTF8Encoding(false));
     }
 
+    // ---------- Pendientes: juegos que quieres jugar (Pendientes.txt, un título por línea) ----------
+    // Sus portadas, tienda y fichas se guardan como las de los pasados (db.Passed, por título), así que al
+    // pasar de una lista a otra se conservan.
+    static List<string> ReadWanted()
+    {
+        if (!File.Exists(WantedPath)) return new List<string>();
+        return File.ReadAllLines(WantedPath, Encoding.UTF8).Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+    }
+    static void AppendLineTo(string path, string title)
+    {
+        string text = File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : "";
+        string prefix = text.Length > 0 && !text.EndsWith("\n") ? "\r\n" : "";
+        File.AppendAllText(path, prefix + title + "\r\n", new UTF8Encoding(false));
+    }
+    // Quita (o cambia por "replace") las líneas de "title"; devuelve cuántas había
+    static int EditLines(string path, string title, string replace)
+    {
+        if (!File.Exists(path)) return 0;
+        var lines = File.ReadAllLines(path, Encoding.UTF8).ToList();
+        int n = lines.Count(l => l.Trim().Length > 0 && SameTitle(l.Trim(), title));
+        if (n == 0) return 0;
+        lines = replace == null ? lines.Where(l => !(l.Trim().Length > 0 && SameTitle(l.Trim(), title))).ToList()
+                                : lines.Select(l => l.Trim().Length > 0 && SameTitle(l.Trim(), title) ? replace : l).ToList();
+        File.WriteAllLines(path, lines, new UTF8Encoding(false));
+        return n;
+    }
+    // Los datos guardados de un título (portada, tienda) se borran solo si ya no está en ninguna lista
+    static void ForgetIfUnused(string title)
+    {
+        if (!ReadPasados().Any(t => SameTitle(t, title)) && !ReadWanted().Any(t => SameTitle(t, title))) db.Passed.Remove(Norm(title));
+    }
+
+    static object AddWanted(string title, string appId)
+    {
+        title = Regex.Replace(title ?? "", @"\s+", " ").Trim();
+        if (title.Length == 0) return new { ok = false, error = "Escribe el nombre del juego" };
+        if (title.Length > 120) return new { ok = false, error = "Nombre demasiado largo" };
+        if (!string.IsNullOrEmpty(appId) && !Regex.IsMatch(appId, @"^\d{1,10}$") && !IsGog(appId) && !IsEpic(appId)) appId = null;
+        if (ReadWanted().Any(t => SameTitle(t, title))) return new { ok = false, error = "\"" + title + "\" ya está en pendientes" };
+        try { AppendLineTo(WantedPath, title); }
+        catch (Exception ex) { return new { ok = false, error = "No pude guardar: " + ex.Message }; }
+        PassedEntry p;
+        if (!db.Passed.TryGetValue(Norm(title), out p)) db.Passed[Norm(title)] = new PassedEntry { AppId = string.IsNullOrEmpty(appId) ? null : appId };
+        else if (!string.IsNullOrEmpty(appId) && p.AppId != appId) { p.AppId = appId; p.Img = null; p.ImageTried = false; }
+        SaveDb();
+        Log("INFO", "Añadido a pendientes: " + title + (string.IsNullOrEmpty(appId) ? "" : " (" + StoreLabel(appId) + " " + appId + ")"));
+        return new { ok = true, title, state = State() };
+    }
+
+    static object RemoveWanted(string title)
+    {
+        int n;
+        try { n = EditLines(WantedPath, title, null); }
+        catch (Exception ex) { return new { ok = false, error = "No pude guardar: " + ex.Message }; }
+        if (n == 0) return new { ok = false, error = "\"" + title + "\" no está en pendientes" };
+        ForgetIfUnused(title);
+        SaveDb();
+        Log("INFO", "Quitado de pendientes: " + title);
+        return new { ok = true, state = State() };
+    }
+
+    // Pendiente → Pasado (te lo has pasado sin tenerlo instalado aquí)
+    static object WantedDone(string title)
+    {
+        if (!ReadWanted().Any(t => SameTitle(t, title))) return new { ok = false, error = "\"" + title + "\" no está en pendientes" };
+        try {
+            if (!ReadPasados().Any(t => SameTitle(t, title))) AppendPasado(title);
+            EditLines(WantedPath, title, null);
+        } catch (Exception ex) { return new { ok = false, error = "No pude guardar: " + ex.Message }; }
+        SaveDb();
+        Log("INFO", "Pendiente pasado: " + title);
+        return new { ok = true, state = State() };
+    }
+
+    // Pasado → Pendiente (quieres volver a jugarlo y su carpeta ya no está)
+    static object PassedToWanted(string title)
+    {
+        if (!ReadPasados().Any(t => SameTitle(t, title))) return new { ok = false, error = "\"" + title + "\" no está en pasados" };
+        try {
+            if (!ReadWanted().Any(t => SameTitle(t, title))) AppendLineTo(WantedPath, title);
+            EditLines(PasadosPath, title, null);
+        } catch (Exception ex) { return new { ok = false, error = "No pude guardar: " + ex.Message }; }
+        SaveDb();
+        Log("INFO", "Pasado devuelto a pendientes: " + title);
+        return new { ok = true, state = State() };
+    }
+
     // ⋯ → Quitar de pasados: lo borra de Pasados.txt (y su portada guardada). Si su carpeta sigue ahí, vuelve a pendientes.
     static object RemovePassed(string title)
     {
@@ -1121,7 +1219,7 @@ public static class App
         if (lines.Count == before) return new { ok = false, error = "\"" + title + "\" no está en pasados" };
         try { File.WriteAllLines(PasadosPath, lines, new UTF8Encoding(false)); }
         catch (Exception ex) { Error("Quitar de pasados \"" + title + "\": no pude escribir " + PasadosPath + ": " + ex.Message); return new { ok = false, error = "No pude guardar: " + ex.Message }; }
-        db.Passed.Remove(Norm(title));
+        ForgetIfUnused(title);
         SaveDb();
         bool back = db.Games.Any(kv => Norm(kv.Key) == Norm(title) || Norm(kv.Value.Title) == Norm(title));
         Log("INFO", "Quitado de pasados: " + title + (back ? " (su carpeta sigue: vuelve a pendientes)" : ""));
@@ -1130,6 +1228,24 @@ public static class App
 
     // ⋯ → Cambiar el nombre. Pendiente: se guarda como nombre propio (ya no lo cambian las tiendas).
     // Pasado: se cambia su línea en Pasados.txt, y también el nombre del juego de la biblioteca que lo tenga.
+    static object RenameWanted(string id, string title)
+    {
+        title = Regex.Replace(title ?? "", @"\s+", " ").Trim();
+        if (title.Length == 0) return new { ok = false, error = "Escribe el nombre" };
+        if (title.Length > 120) return new { ok = false, error = "Nombre demasiado largo" };
+        var wanted = ReadWanted();
+        if (!wanted.Any(t => SameTitle(t, id))) return new { ok = false, error = "\"" + id + "\" no está en pendientes" };
+        if (!SameTitle(id, title) && wanted.Any(t => SameTitle(t, title))) return new { ok = false, error = "Ya hay un pendiente con ese nombre" };
+        try { EditLines(WantedPath, id, title); }
+        catch (Exception ex) { return new { ok = false, error = "No pude guardar: " + ex.Message }; }
+        PassedEntry p;
+        if (db.Passed.TryGetValue(Norm(id), out p) && !db.Passed.ContainsKey(Norm(title))) db.Passed[Norm(title)] = p;
+        ForgetIfUnused(id);
+        SaveDb();
+        Log("INFO", "Pendiente renombrado a mano: \"" + id + "\" → \"" + title + "\"");
+        return new { ok = true, id = title, state = State() };
+    }
+
     static object RenameGame(string id, bool passed, string title)
     {
         title = Regex.Replace(title ?? "", @"\s+", " ").Trim();
@@ -1437,7 +1553,14 @@ public static class App
             string folder; kept.TryGetValue(Norm(t), out folder);
             return new { id = t, title = t, img = p == null ? null : ImgUrl(p.Img), tried = p != null && p.ImageTried, folder };
         }).ToList();
-        return new { pending, passed, playing = Playing() };
+        var byName = new Dictionary<string, string>();
+        foreach (var it in pending) { byName[Norm(it.id)] = it.id; byName[Norm(it.title)] = it.id; }
+        var wanted = Enumerable.Reverse(ReadWanted()).Select(t => {
+            PassedEntry p; db.Passed.TryGetValue(Norm(t), out p);
+            string installed; byName.TryGetValue(Norm(t), out installed);
+            return new { id = t, title = t, img = p == null ? null : ImgUrl(p.Img), tried = p != null && p.ImageTried, wanted = true, installed };
+        }).ToList();
+        return new { pending, passed, wanted, showWanted = cfg.ShowWanted, playing = Playing() };
     }
 
     static string ImgUrl(string file)
@@ -1595,7 +1718,7 @@ public static class App
         bool readOnly = g.Root != null;
         if (IsProgramFolder(dir)) { Error("[" + id + "] Pasado: rechazado, es la carpeta del propio programa"); return new { ok = false, error = "Esa carpeta es la de Aurora: no se puede borrar" }; }
         // Primero se apunta (si Pasados.txt no se puede escribir, no se borra nada)
-        try { AppendPasado(g.Title); }
+        try { AppendPasado(g.Title); try { EditLines(WantedPath, g.Title, null); EditLines(WantedPath, id, null); } catch { } }
         catch (Exception ex) { Error("[" + id + "] Pasado: no pude escribir " + PasadosPath + ": " + ex.Message); return new { ok = false, error = "No pude guardar en la lista de pasados: " + ex.Message }; }
         if (!readOnly && cfg.OnPassed != "mantener" && Directory.Exists(dir)) {
             try {

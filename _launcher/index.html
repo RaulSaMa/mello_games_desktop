@@ -75,12 +75,17 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
 
   .layout{flex:1; min-height:0; display:flex; gap:36px; padding:6px 40px 24px}
   main{flex:1; min-width:0; display:flex; flex-direction:column}
-  main.scroll{overflow-y:auto}
+  /* Instalados, Pendientes y Pasados van en una zona con scroll que se mueve arrastrando con el ratón */
+  #lists{flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:0 8px 12px 0; margin-right:-8px; cursor:grab; scrollbar-width:thin}
+  #lists.dragging{cursor:grabbing; user-select:none}
+  #lists.dragging .tile{pointer-events:none}
+  .art img{-webkit-user-drag:none; user-select:none}
+  body.nowanted #hWanted, body.nowanted #wanted{display:none}
   h2{flex:none; font-size:19px; font-weight:600; margin:6px 0 12px; display:flex; align-items:baseline; gap:10px}
   h2 .count{color:var(--muted); font-weight:400}
   h2.second{margin-top:22px}
   .grid{display:grid; gap:20px; align-content:start}   /* la perspectiva va en cada caja: todas se inclinan igual, estén en el centro o en el borde */
-  #passed{gap:14px}
+  #passed, #wanted{gap:14px}
   .empty{color:var(--muted); font-style:italic; margin:0}
 
   /* ---- tarjetas ---- */
@@ -118,6 +123,12 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   .passed .art{filter:grayscale(1) brightness(.45)}
   .now > .tile.passed .art{filter:none}   /* en la caja de arriba, a todo color */
   .passed:hover .art{filter:grayscale(.15) brightness(.95); box-shadow:0 20px 40px #000,0 0 0 1px color-mix(in srgb,var(--ok2) 50%,transparent)}
+
+  /* Pendientes: tamaño de pasados, a todo color */
+  .wanted{cursor:pointer}
+  .wanted:hover .art{box-shadow:0 20px 40px #000,0 0 0 1px color-mix(in srgb,var(--ok) 55%,transparent)}
+  .tile .badge{position:absolute; left:8px; top:8px; z-index:2; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700;
+    background:var(--grad); color:var(--ink); pointer-events:none}
 
   .arriving{animation:arrive .5s}
   @keyframes arrive{from{opacity:0; transform:scale(.85)}}
@@ -394,9 +405,14 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
 <div class="layout">
   <main id="main">
     <section id="playing"></section>
-    <h2>Pendientes <span class="count" id="cPend">·</span></h2>
+    <div id="lists" title="">
+    <h2>Instalados <span class="count" id="cPend">·</span></h2>
     <div class="grid" id="pending"></div>
-    <h2 class="second">Pasados <span class="count" id="cPass">·</span>
+    <h2 class="second" id="hWanted">Pendientes <span class="count" id="cWant">·</span>
+      <button class="addp" id="addWanted" title="Añadir un juego que quieres jugar"><span>+</span></button>
+    </h2>
+    <div class="grid" id="wanted"></div>
+    <h2 class="second" id="hPassed">Pasados <span class="count" id="cPass">·</span>
       <button class="addp" id="addPassed" title="Añadir un juego pasado"><span>+</span></button>
       <div class="addbox" id="addBox">
         <input id="addInput" placeholder="¿Qué juego te has pasado?" autocomplete="off" spellcheck="false" maxlength="120">
@@ -405,6 +421,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
       </div>
     </h2>
     <div class="grid" id="passed"></div>
+    </div>
   </main>
 </div>
 
@@ -429,7 +446,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
 
     <div class="set-page on" data-p="biblioteca">
       <h3>Biblioteca</h3>
-      <p class="lead">De dónde salen tus juegos pendientes y dónde se apuntan los que te pasas.</p>
+      <p class="lead">De dónde salen tus juegos instalados y dónde se apuntan los que quieres jugar y los que te pasas.</p>
       <div class="field">
         <label>Carpeta de juegos</label>
         <div class="row"><div class="path" id="sFolder"></div>
@@ -440,6 +457,9 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
         <label>Otras carpetas de juegos</label>
         <div id="sOthers" class="others"></div>
         <div class="row"><button class="btn" id="sAddFolder">＋ Añadir carpeta…</button></div>
+      </div>
+      <div class="switch"><div><b>Mostrar «Pendientes»</b><span>La sección de juegos que quieres jugar y aún no tienes instalados. Si la quitas, se oculta (no se borra nada).</span></div>
+        <button class="tgl" data-k="mostrarpendientes"></button>
         <div class="hint">Opcional. Por ejemplo otra carpeta con más juegos, o la biblioteca de Steam
           (vale elegir <i>SteamLibrary</i>: Aurora entra sola a <i>steamapps\common</i> y abre esos juegos con Steam).
           Solo se miran sus subcarpetas directas, y Aurora nunca renombra ni borra nada en ellas:
@@ -543,7 +563,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
       <small>Organiza y lanza tus juegos instalados: lo pendiente a mano, lo pasado a la vista.</small>
       <button class="btn" data-open="github">GitHub ↗</button>
       <button class="btn" id="sCheckUpd" hidden>🔄 Buscar actualizaciones</button>
-      <small>Diseño y código: MelloDream · Versión <span id="cVer">…</span><br>Portadas e información de los juegos vía Steam, GOG, Epic Games Store (egdata.app) y SteamGridDB, © de sus respectivos propietarios. Sin afiliación con ninguno de ellos.</small>
+      <small>Diseño: MelloDream y JoelSM · Código: MelloDream · Versión <span id="cVer">…</span><br>Portadas e información de los juegos vía Steam, GOG, Epic Games Store (egdata.app) y SteamGridDB, © de sus respectivos propietarios. Sin afiliación con ninguno de ellos.</small>
     </div>
   </div>
 </section>
@@ -631,25 +651,28 @@ let sel = null;          // {id, passed}
 let hero = null;         // lo que muestra la caja de arriba: {g, passed}
 function heroTarget(){
   if(sel){
-    const g = (sel.passed ? state.passed : state.pending).find(x => x.id === sel.id);
+    const g = listOf(sel.passed, sel.wanted).find(x => x.id === sel.id);
     if(g) return {g, passed: sel.passed};
     sel = null;
   }
   const p = state.playing, g = p && state.pending.find(x => x.id === p.id);
   return g ? {g, passed:false} : null;
 }
-const isHero = (g, passed) => !!hero && hero.passed === passed && hero.g.id === g.id;
+const isHero = (g, passed) => !!hero && hero.passed === passed && hero.g.id === g.id && !!hero.g.wanted === !!g.wanted;
+// Lista, contenedor y caja de cada juego (instalado, pendiente o pasado)
+const listOf = (passed, wanted) => wanted ? (state.wanted || []) : passed ? state.passed : state.pending;
+const gridOf = (g, passed) => g.wanted ? "#wanted" : passed ? "#passed" : "#pending";
+const tileOf = (g, passed) => g.wanted ? wantedTile(g) : passed ? passedTile(g) : pendingTile(g);
 const heroRunning = () => !!hero && !hero.passed && state.playing?.id === hero.g.id && !!state.playing.running;
 
 function selectGame(g, passed){
-  sel = {id: g.id, passed};
+  sel = {id: g.id, passed, wanted: !!g.wanted};
   renderHero(); markCurrent(); fit();
-  $("#main").scrollTo({top: 0, behavior: "smooth"});
 }
 function markCurrent(){
   document.querySelectorAll(".tile.current").forEach(t => t.classList.remove("current", "running"));
   if(!hero) return;
-  const t = document.querySelector(`#${hero.passed ? "passed" : "pending"} [data-id="${CSS.escape(hero.g.id)}"]`);
+  const t = document.querySelector(`${gridOf(hero.g, hero.passed)} [data-id="${CSS.escape(hero.g.id)}"]`);
   if(t){ t.classList.add("current"); t.classList.toggle("running", heroRunning()); }
 }
 
@@ -710,12 +733,24 @@ function passedTile(g, isNew){
   return el;
 }
 
+function wantedTile(g){
+  const el = document.createElement("div");
+  el.className = "tile wanted" + (g.img ? "" : " noimg") + (!g.img && !g.tried ? " loading" : "") + (isHero(g, true) ? " current" : "");
+  el.title = g.title; el.dataset.id = g.id;
+  el.innerHTML = (g.img ? `<div class="art"><img src="${g.img}" alt=""></div>` : `<div class="art"><b>${esc(g.title)}</b></div>`)
+    + (g.installed ? `<span class="badge">Instalado</span>` : "");
+  el.addEventListener("click", () => selectGame(g, true));
+  el.addEventListener("contextmenu", e => { e.preventDefault(); selectGame(g, true); });
+  return el;
+}
+
 // ---------- Caja de arriba: juego seleccionado con su ficha ----------
 function heroStatus(){
   const {g, passed} = hero, p = state.playing;
+  if(g.wanted) return g.installed ? "Pendiente · ya lo tienes instalado" : "Pendiente de jugar";
   if(passed) return "Pasado";
-  if(p?.id === g.id) return p.running ? "Jugando ahora" : p.lastPlayed ? "Última partida · " + ago(p.lastPlayed) : "Pendiente";
-  return g.lastPlayed ? "Última partida · " + ago(g.lastPlayed) : "Pendiente";
+  if(p?.id === g.id) return p.running ? "Jugando ahora" : p.lastPlayed ? "Última partida · " + ago(p.lastPlayed) : "Instalado · sin jugar";
+  return g.lastPlayed ? "Última partida · " + ago(g.lastPlayed) : "Instalado · sin jugar";
 }
 // La caja se dibuja de una vez cuando ya está la ficha: así no cambia de alto dos veces (y la rejilla de abajo
 // no se recoloca dos veces). Mientras llega, se queda lo anterior.
@@ -741,7 +776,7 @@ function renderHero(){
     const desc = i.error ? "" : decode(i.description);
     const nShots = (i.screenshots || []).length;
     box.innerHTML = `<div class="now noshots${same ? "" : " arriving"}">
-      <div class="tile ${passed ? "passed" : "pending"}${playable ? " playable" : ""}${g.img ? "" : " noimg"}" title="${playable ? "Jugar a " + esc(g.title) : esc(g.title)}">
+      <div class="tile ${g.wanted ? "wanted" : passed ? "passed" : "pending"}${playable ? " playable" : ""}${g.img ? "" : " noimg"}" title="${playable ? "Jugar a " + esc(g.title) : esc(g.title)}">
         <div class="art">${g.img ? `<img src="${g.img}" alt="">` : `<b>${esc(g.title)}</b>`}</div></div>
       <div class="text">
         <div class="status ${running ? "live" : ""}"><span class="dot"></span><span class="st">${heroStatus()}</span></div>
@@ -751,16 +786,19 @@ function renderHero(){
       ${desc ? `<p class="desc">${esc(desc)}</p>` : ""}
       <div class="actions">
         ${playable ? `<button class="btn primary" data-a="play">${running ? "▶ En marcha" : played ? "▶ Continuar" : "▶ Jugar"}</button>` : ""}
-        ${passed && g.folder ? `<button class="btn" data-a="restore" title="Su carpeta sigue en la biblioteca: vuelve a pendientes tal cual">↩ Volver a pendientes</button>` : ""}
-        ${!passed || g.folder ? `<button class="btn" data-a="folder">📁 Carpeta</button>` : ""}
+        ${g.wanted && g.installed ? `<button class="btn primary" data-a="goinst">▶ Ir al instalado</button>` : ""}
+        ${passed && !g.wanted && g.folder ? `<button class="btn" data-a="restore" title="Su carpeta sigue en la biblioteca: vuelve a instalados tal cual">↩ Volver a instalados</button>` : ""}
+        ${passed && !g.wanted && !g.folder && state.showWanted !== false ? `<button class="btn" data-a="towant" title="Lo quieres volver a jugar: pasa a Pendientes">↩ A pendientes</button>` : ""}
+        ${(!passed || g.folder) && !g.wanted ? `<button class="btn" data-a="folder">📁 Carpeta</button>` : ""}
         ${i.appId ? `<button class="btn" data-a="steam">${storeName(i.store)} ↗</button>` : ""}
-        ${passed ? "" : `<button class="btn" data-a="done">✓ Pasado</button>`}
+        ${!passed || g.wanted ? `<button class="btn" data-a="done">✓ Pasado</button>` : ""}
         <span class="more"><button class="btn" data-a="more" title="Más opciones">⋯</button>
           <span class="menu" hidden>
             <button data-a="fix">✎ ${i.appId ? "No es este juego: corregir" : "Buscar el juego a mano"}</button>
             <button data-a="img">🖼 Poner una imagen propia</button>
             <button data-a="rename">✏️ Cambiar el nombre</button>
-            ${passed && !g.folder ? `<button data-a="unpass" class="danger">🗑 Quitar de pasados</button>` : ""}
+            ${passed && !g.wanted && !g.folder ? `<button data-a="unpass" class="danger">🗑 Quitar de pasados</button>` : ""}
+            ${g.wanted ? `<button data-a="unwant" class="danger">🗑 Quitar de pendientes</button>` : ""}
           </span></span>
       </div></div></div>`;
     box.classList.add("show");
@@ -780,12 +818,16 @@ function renderHero(){
       const a = b.dataset.a;
       if(a === "more"){ menu.hidden = !menu.hidden; return; }
       if(a === "unpass"){ armButton(b, () => { menu.hidden = true; unpass(g); }, "🗑 ¿Quitar? Pulsa otra vez"); return; }   // el menú sigue abierto para confirmar
+      if(a === "unwant"){ armButton(b, () => { menu.hidden = true; listMove(g, "/api/removewanted", `«${g.title}» quitado de pendientes`); }, "🗑 ¿Quitar? Pulsa otra vez"); return; }
       menu.hidden = true;
       if(a === "fix"){ openFix(g, passed); return; }
       if(a === "img"){ customImage(g, passed); return; }
       if(a === "rename"){ renameGame(g, passed, box.querySelector(".now h3")); return; }
       if(a === "play") launch(g, tile);
+      if(a === "done" && g.wanted){ listMove(g, "/api/wanteddone", `🏆 «${g.title}» añadido a pasados`, true); return; }
       if(a === "done") confirmDone(b, () => markDone(g, document.querySelector(`#pending [data-id="${CSS.escape(g.id)}"]`)));
+      if(a === "towant"){ listMove(g, "/api/passedtowanted", `📌 «${g.title}» vuelve a pendientes`, false, true); return; }
+      if(a === "goinst"){ const ig = state.pending.find(x => x.id === g.installed); if(ig) selectGame(ig, false); return; }
       if(a === "restore") unpass(g);
       if(a === "folder"){ const r = await api("/api/folder",{id: passed ? g.folder : g.id}).catch(() => ({error:"Sin conexión con Aurora"})); if(!r.ok) toast(r.error,true); }
       if(a === "steam"){ const r = await api("/api/steam",{id:g.id, passed:passed?1:0}).catch(() => ({error:"Sin conexión con Aurora"})); if(!r.ok) toast(r.error,true); }
@@ -874,12 +916,12 @@ async function searchFix(g, passed){
 }
 // Tras corregir, la ficha de arriba se vuelve a cargar con los datos nuevos (el juego puede haber cambiado de nombre)
 function reopenSheet(g, passed){
-  const list = passed ? state.passed : state.pending;
+  const list = listOf(passed, g.wanted);
   const ng = list.find(x => x.id === g.id) || g;
   delete infoCache[(passed ? "p:" : "g:") + g.id];
   // Solo si arriba sigue este juego: si mientras tanto se eligió otro, no se le quita
   if(!hero || (hero.g.id === g.id && !!hero.passed === !!passed)){
-    sel = {id: g.id, passed};
+    sel = {id: g.id, passed, wanted: !!g.wanted};
     $("#playing").dataset.key = "";   // fuerza a redibujarla
     renderHero();
   }
@@ -903,11 +945,11 @@ function renameGame(g, passed, h3){
     if(done) return; done = true;
     const t = inp.value.trim();
     if(!save || !t || t === g.title){ h3.textContent = g.title; return; }
-    const r = await api("/api/rename", {id:g.id, passed:passed?1:0, title:t}).catch(() => ({error:"Sin conexión"}));
+    const r = await api("/api/rename", {id:g.id, passed:passed?1:0, list: g.wanted ? "w" : "", title:t}).catch(() => ({error:"Sin conexión"}));
     if(!r.ok){ toast(r.error || "No se pudo cambiar el nombre", true); h3.textContent = g.title; return; }
     delete infoCache[(passed ? "p:" : "g:") + g.id];
     state = r.state;
-    if(!hero || hero.g.id === g.id) sel = {id: r.id, passed};   // si ya se eligió otro juego, se respeta
+    if(!hero || hero.g.id === g.id) sel = {id: r.id, passed, wanted: !!g.wanted};   // si ya se eligió otro juego, se respeta
     $("#playing").dataset.key = "";
     render(); toast(`✓ Ahora se llama «${t}»`);
   };
@@ -923,7 +965,16 @@ async function unpass(g){
   state = r.state;
   sel = g.folder && state.pending.some(x => x.id === g.folder) ? {id: g.folder, passed: false} : null;   // vuelve arriba como pendiente
   $("#playing").dataset.key = ""; render();
-  toast(r.back ? `«${g.title}» vuelve a pendientes` : `«${g.title}» quitado de pasados`);
+  toast(r.back ? `«${g.title}» vuelve a instalados` : `«${g.title}» quitado de pasados`);
+}
+// Pendientes ⇄ Pasados, o quitar de pendientes. toPassed/toWanted: el juego queda seleccionado en su nueva lista.
+async function listMove(g, path, msg, toPassed, toWanted){
+  const r = await api(path, {title: g.id}).catch(() => ({error:"Sin conexión"}));
+  if(!r.ok){ toast(r.error || "No se pudo", true); return; }
+  state = r.state;
+  sel = toPassed ? {id: g.id, passed: true} : toWanted ? {id: g.id, passed: true, wanted: true} : null;
+  $("#playing").dataset.key = ""; render(toPassed ? g.id : undefined); fillImages();
+  toast(msg);
 }
 async function customImage(g, passed){
   const r = await api("/api/customimage", {id:g.id, passed:passed?1:0}).catch(() => ({error:"Sin conexión"}));
@@ -965,47 +1016,83 @@ function render(newPassedTitle){
   const pend = state.pending;
   syncList($("#pending"), pend, pendingTile);
   syncList($("#passed"), state.passed, g => passedTile(g, g.title === newPassedTitle));
-  if(!pend.length) $("#pending").innerHTML = `<p class="empty">No hay más pendientes. ¡A por más!</p>`;
+  const want = state.wanted || [];
+  document.body.classList.toggle("nowanted", state.showWanted === false);
+  syncList($("#wanted"), want, wantedTile);
+  if(!want.length) $("#wanted").innerHTML = `<p class="empty">Pulsa + para apuntar juegos que quieres jugar.</p>`;
+  $("#cWant").textContent = want.length;
+  if(!pend.length) $("#pending").innerHTML = `<p class="empty">No hay juegos instalados en tus carpetas.</p>`;
   $("#cPend").textContent = state.pending.length; $("#cPass").textContent = state.passed.length;
   fit();
 }
 
 // Elige el número de columnas para que todo quepa sin scroll (pasados ≈ 70 % del tamaño de pendientes)
 function fit(){
-  const main = $("#main"), P = $("#pending"), Q = $("#passed");
-  const nP = P.querySelectorAll(".tile").length, nQ = Q.querySelectorAll(".tile").length;
-  const W = main.clientWidth - 8;
-  const heads = [...main.querySelectorAll("h2")].reduce((s,h) => { const cs = getComputedStyle(h); return s + h.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom); }, 0);
-  const pl = $("#playing"), plH = pl.classList.contains("show") ? pl.offsetHeight + 12 : 0;
-  const H = main.clientHeight - heads - plH - 10;
-  const AR = 215/460, gP = 20, gQ = 14;
+  // Instalados a tamaño grande; Pendientes y Pasados al 70 %. Se busca que todo quepa sin scroll, pero sin
+  // bajar de un tamaño cómodo: si no cabe, la zona de abajo se desplaza (rueda o arrastrando con el ratón).
+  const L = $("#lists"), P = $("#pending"), V = $("#wanted"), Q = $("#passed");
+  const showW = !document.body.classList.contains("nowanted");
+  const nP = P.querySelectorAll(".tile").length, nV = showW ? V.querySelectorAll(".tile").length : 0, nQ = Q.querySelectorAll(".tile").length;
+  const W = L.clientWidth - 10;
+  const heads = [...L.querySelectorAll("h2")].filter(h => h.offsetParent).reduce((s,h) => { const cs = getComputedStyle(h); return s + h.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom); }, 0);
+  const emptyH = [...L.querySelectorAll(".empty")].filter(e => e.offsetParent).reduce((s,e) => s + e.offsetHeight, 0);
+  const H = L.clientHeight - heads - emptyH - 14;
+  const AR = 215/460, gP = 20, gQ = 14, MIN = 230;
   const size = (n, c, g) => { const w = (W - (c-1)*g) / c, r = Math.ceil(n / c); return {w, h: r ? r*w*AR + (r-1)*g : 0}; };
-  let best = null, ok = false;
-  for(let cP = 1; cP <= Math.max(1,nP); cP++){
+  const maxC = Math.max(1, Math.floor((W + gP) / (MIN + gP)));
+  let best = null;
+  for(let cP = 1; cP <= Math.max(1, Math.min(nP, maxC)); cP++){
     const p = size(nP, cP, gP);
     const cQ = Math.max(1, Math.floor((W + gQ) / (p.w*0.7 + gQ)));
-    const q = size(nQ, cQ, gQ);
+    const v = size(nV, cQ, gQ), q = size(nQ, cQ, gQ);
     best = {cP, cQ, wP:p.w, wQ:q.w};
-    if(p.h + q.h <= H){ ok = true; break; }
+    if(p.h + v.h + q.h <= H) break;
   }
-  main.classList.toggle("scroll", !ok);
   P.style.gridTemplateColumns = `repeat(${best.cP}, ${Math.floor(best.wP)}px)`;
-  Q.style.gridTemplateColumns = `repeat(${best.cQ}, ${Math.floor(best.wQ)}px)`;
+  V.style.gridTemplateColumns = Q.style.gridTemplateColumns = `repeat(${best.cQ}, ${Math.floor(best.wQ)}px)`;
 }
+// Arrastrar con el ratón para desplazarse por la zona de abajo. Un clic sin mover sigue eligiendo el juego.
+(() => {
+  const L = $("#lists"); let y0 = 0, top0 = 0, down = false, moved = false, vy = 0, lastY = 0, lastT = 0, raf = 0;
+  L.addEventListener("pointerdown", e => {
+    if(e.button !== 0 || e.target.closest("button, input, .addbox, a")) return;
+    down = true; moved = false; y0 = lastY = e.clientY; top0 = L.scrollTop; lastT = performance.now(); vy = 0; cancelAnimationFrame(raf);
+  });
+  addEventListener("pointermove", e => {
+    if(!down) return;
+    const dy = e.clientY - y0;
+    if(!moved && Math.abs(dy) < 6) return;   // menos de 6 px: sigue siendo un clic
+    if(!moved){ moved = true; L.classList.add("dragging"); }
+    L.scrollTop = top0 - dy;
+    const t = performance.now(); vy = (e.clientY - lastY) / Math.max(1, t - lastT); lastY = e.clientY; lastT = t;
+  });
+  addEventListener("pointerup", () => {
+    if(!down) return; down = false;
+    if(!moved) return;
+    L.classList.remove("dragging");
+    // Inercia suave al soltar
+    let v = vy * 16;
+    const step = () => { if(Math.abs(v) < 0.5) return; L.scrollTop -= v; v *= 0.92; raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step);
+  });
+  // Si se ha arrastrado, el clic de soltar no elige ningún juego
+  L.addEventListener("click", e => { if(moved){ e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+})();
 let fitT; addEventListener("resize", () => { clearTimeout(fitT); fitT = setTimeout(fit, 80); });
 
 async function loadImage(g, passed, force){
-  const sel = `#${passed ? "passed" : "pending"} [data-id="${CSS.escape(g.id)}"]`;
+  const sel = `${gridOf(g, passed)} [data-id="${CSS.escape(g.id)}"]`;
   const old = document.querySelector(sel); if(old && force) old.classList.add("loading");
   const r = await api("/api/image", {id:g.id, passed:passed?1:0, force:force?1:0}).catch(()=>({}));
   g.img = r.img || null; g.tried = true; if(r.title) g.title = r.title;
   const cur = document.querySelector(sel);
-  if(cur) cur.replaceWith(withSig(passed ? passedTile(g) : pendingTile(g)));
+  if(cur) cur.replaceWith(withSig(tileOf(g, passed)));
   if(isHero(g, passed)){ $("#playing").dataset.key = ""; delete infoCache[(passed ? "p:" : "g:") + g.id]; renderHero(); fit(); }
   if(force && !g.img) toast(`No encontré "${g.title}" ni en Steam ni en GOG`, true);
 }
 async function fillImages(){
   for(const g of state.pending.filter(g => !g.img && !g.tried)) await loadImage(g, false);
+  for(const g of (state.wanted || []).filter(g => !g.img && !g.tried)) await loadImage(g, true);
   for(const g of state.passed.filter(g => !g.img && !g.tried)) await loadImage(g, true);
 }
 async function load(path){ state = await api(path); render(); fillImages(); }
@@ -1135,6 +1222,7 @@ function fillSettings(s){
   SA('.seg[data-k="navegador"] button').forEach(b => b.classList.toggle("on", b.dataset.v === s.browser));
   S('.tgl[data-k="limpiarcarpetas"]').classList.toggle("on", s.cleanFolders);
   S('.tgl[data-k="maximizada"]').classList.toggle("on", s.maximized);
+  S('.tgl[data-k="mostrarpendientes"]').classList.toggle("on", s.showWanted !== false);
   junk = s.junkFiles.split("|").filter(Boolean); drawJunk();
   S("#cVer").textContent = s.version; S("#sCheckUpd").hidden = !s.updates;
 }
@@ -1198,17 +1286,30 @@ S("#sJunkNew").onkeydown = e => { if(e.key === "Enter") addJunk(); };
 // Sugiere juegos de Steam mientras escribes: si eliges uno se guarda con su nombre y AppID exactos;
 // si no, se añade tal cual y la portada se busca como con el resto.
 let sug = [], sugSel = 0, sugTimer = null, sugSeq = 0;
-function openAdd(){ $("#addBox").classList.add("show"); $("#addPassed").classList.add("on"); $("#addInput").value = ""; drawSug([]); setTimeout(() => $("#addInput").focus(), 50); }
-function closeAdd(){ $("#addBox").classList.remove("show"); $("#addPassed").classList.remove("on"); }
+let addMode = "passed";   // a qué lista añade el buscador: "passed" (Pasados) o "wanted" (Pendientes)
+function openAdd(mode){
+  addMode = mode; closeAdd();
+  const box = $("#addBox");
+  const h2 = $(mode === "wanted" ? "#hWanted" : "#hPassed");
+  h2.appendChild(box);   // el mismo buscador, bajo el + que se pulsó
+  $("#lists").scrollTo({top: h2.offsetTop - $("#lists").offsetTop - 4, behavior: "smooth"});   // que no quede cortado abajo
+  $("#addInput").placeholder = mode === "wanted" ? "¿Qué juego quieres jugar?" : "¿Qué juego te has pasado?";
+  box.classList.add("show"); $(mode === "wanted" ? "#addWanted" : "#addPassed").classList.add("on");
+  $("#addInput").value = ""; drawSug([]); setTimeout(() => $("#addInput").focus(), 50);
+}
+function closeAdd(){ $("#addBox").classList.remove("show"); $("#addPassed").classList.remove("on"); $("#addWanted").classList.remove("on"); }
+// Ya está en la lista a la que se añade: se muestra apagado
+const inTarget = s => addMode === "wanted" ? (state.wanted || []).some(w => normT(w.title) === normT(s.name)) : s.passed;
 function drawSug(items){
   const typed = $("#addInput").value.trim();
   sug = typed ? [{typed:true, name:typed}, ...items] : [];
   if(sugSel >= sug.length) sugSel = 0;
   $("#addSug").innerHTML = sug.map((s,i) => s.typed
     ? `<li class="typed ${i===sugSel?"sel":""}" data-i="${i}"><img alt=""><span class="nm">➕ Añadir «${esc(s.name)}» tal cual</span></li>`
-    : `<li class="${i===sugSel?"sel":""} ${s.passed?"dis":""}" data-i="${i}"><img src="${esc(s.img||"")}" alt=""><span class="nm">${esc(s.name)}</span>${s.passed?"<em>ya en pasados</em>":`<em>${storeName(s.store)}</em>`}</li>`).join("");
+    : `<li class="${i===sugSel?"sel":""} ${inTarget(s)?"dis":""}" data-i="${i}"><img src="${esc(s.img||"")}" alt=""><span class="nm">${esc(s.name)}</span>${inTarget(s)?`<em>ya en ${addMode === "wanted" ? "pendientes" : "pasados"}</em>`:`<em>${storeName(s.store)}</em>`}</li>`).join("");
 }
-$("#addPassed").onclick = e => { e.stopPropagation(); $("#addBox").classList.contains("show") ? closeAdd() : openAdd(); };
+$("#addPassed").onclick = e => { e.stopPropagation(); $("#addBox").classList.contains("show") && addMode === "passed" ? closeAdd() : openAdd("passed"); };
+$("#addWanted").onclick = e => { e.stopPropagation(); $("#addBox").classList.contains("show") && addMode === "wanted" ? closeAdd() : openAdd("wanted"); };
 $("#addBox").onclick = e => e.stopPropagation();
 document.addEventListener("click", closeAdd);
 const normT = s => (s||"").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -1220,7 +1321,7 @@ $("#addInput").oninput = () => {
     const r = await api("/api/suggest", {term}).catch(() => ({items:[]}));
     if(seq !== sugSeq) return;                      // llegó tarde: ya se escribió otra cosa
     // Preseleccionada solo la sugerencia que coincide exactamente; si no, «tal cual» (Enter nunca añade otro juego por error)
-    const exact = r.items.findIndex(i => !i.passed && normT(i.name) === normT(term));
+    const exact = r.items.findIndex(i => !inTarget(i) && normT(i.name) === normT(term));
     sugSel = exact >= 0 ? exact + 1 : 0; drawSug(r.items);
   }, 300);
 };
@@ -1233,12 +1334,13 @@ $("#addInput").onkeydown = e => {
 $("#addSug").onclick = e => { const li = e.target.closest("li"); if(li) addPassed(sug[+li.dataset.i]); };
 
 async function addPassed(s){
-  if(!s || s.passed) return;
-  const r = await api("/api/addpassed", {title: s.name, appid: s.typed ? "" : s.id}).catch(() => ({error:"Sin conexión"}));
+  if(!s || (!s.typed && inTarget(s))) return;
+  const wanted = addMode === "wanted";
+  const r = await api(wanted ? "/api/addwanted" : "/api/addpassed", {title: s.name, appid: s.typed ? "" : s.id}).catch(() => ({error:"Sin conexión"}));
   if(!r.ok){ toast(r.error, true); return; }
   closeAdd();
-  state = r.state; render(r.title); fillImages();   // la portada se descarga sola
-  toast(`🏆 ${r.title} añadido a pasados`);
+  state = r.state; render(wanted ? undefined : r.title); fillImages();   // la portada se descarga sola
+  toast(wanted ? `📌 ${r.title} añadido a pendientes` : `🏆 ${r.title} añadido a pasados`);
 }
 
 // ---------- Actualización (solo aparece si el programa está en un clon de git y hay commits nuevos) ----------
