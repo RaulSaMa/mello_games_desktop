@@ -76,7 +76,9 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   .layout{flex:1; min-height:0; display:flex; gap:36px; padding:6px 40px 24px}
   main{flex:1; min-width:0; display:flex; flex-direction:column}
   /* Instalados, Pendientes y Pasados van en una zona con scroll que se mueve arrastrando con el ratón */
-  #lists{flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:0 8px 12px 0; margin-right:-8px; cursor:grab; scrollbar-width:none}
+  /* Margen interior para que el zoom, la inclinación y la sombra de las cajas no se corten en los bordes;
+     el margen negativo lo compensa para que la zona siga en el mismo sitio */
+  #lists{flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:14px 22px 48px; margin:-14px -22px 0; cursor:grab; scrollbar-width:none}
   #lists::-webkit-scrollbar{display:none}   /* sin barra: se mueve con la rueda o arrastrando */
   #lists.dragging{cursor:grabbing; user-select:none}
   #lists.dragging .tile{pointer-events:none}
@@ -1041,7 +1043,8 @@ function fit(){
   // Tamaño fijo y cómodo: Instalados grandes (~380 px) y Pendientes y Pasados al 70 %. Ya no se encogen para que
   // quepa todo: si no caben, la zona de abajo se desplaza (rueda o arrastrando con el ratón).
   const L = $("#lists"), P = $("#pending"), V = $("#wanted"), Q = $("#passed");
-  const W = L.clientWidth - 10, gP = 20, gQ = 14, BIG = 380, SMALL = BIG * 0.7;
+  const cs = getComputedStyle(L), W = L.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
+  const gP = 20, gQ = 14, BIG = 380, SMALL = BIG * 0.7;
   const cols = (target, g) => Math.max(1, Math.floor((W + g) / (target + g)));
   const cP = cols(BIG, gP), cQ = cols(SMALL, gQ);
   const wP = Math.floor((W - (cP-1)*gP) / cP), wQ = Math.floor((W - (cQ-1)*gQ) / cQ);
