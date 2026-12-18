@@ -786,6 +786,45 @@ public static class App
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int processId);
     const int ASFW_ANY = -1;
 
+    // Si aun así se queda detrás, en cuanto la página carga pide /api/front y Aurora trae al frente su propia
+    // ventana: una ventana de Edge (clase Chrome_WidgetWin_1) titulada "Aurora". Solo una vez, al abrir.
+    delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder s, int max);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hWnd, StringBuilder s, int max);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int cmd);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    static int frontDone;
+
+    static void BringToFront()
+    {
+        if (cfg.Browser != "edge" || Interlocked.Exchange(ref frontDone, 1) == 1) return;
+        new Thread(() => {
+            for (int i = 0; i < 10; i++) {
+                IntPtr found = IntPtr.Zero;
+                EnumWindows((h, l) => {
+                    if (!IsWindowVisible(h)) return true;
+                    var t = new StringBuilder(256); var c = new StringBuilder(64);
+                    GetWindowText(h, t, t.Capacity); GetClassName(h, c, c.Capacity);
+                    if (t.ToString() == "Aurora" && c.ToString() == "Chrome_WidgetWin_1") { found = h; return false; }
+                    return true;
+                }, IntPtr.Zero);
+                if (found != IntPtr.Zero) {
+                    if (GetForegroundWindow() == found) return;
+                    if (IsIconic(found)) ShowWindow(found, 9);   // SW_RESTORE
+                    bool ok = SetForegroundWindow(found);
+                    Log("INFO", "Ventana al frente" + (ok ? "" : ": Windows no lo ha permitido"));
+                    return;
+                }
+                Thread.Sleep(300);
+            }
+            Warn("No encontré la ventana de Aurora para ponerla delante");
+        }) { IsBackground = true }.Start();
+    }
+
     static void OpenWindow()
     {
         try { AllowSetForegroundWindow(ASFW_ANY); } catch { }
@@ -895,6 +934,7 @@ public static class App
                         case "/api/state": result = State(); break;
                         case "/api/config": result = new { theme = cfg.Theme, onPassed = cfg.OnPassed, gamesFolder = Root }; break;
                         case "/api/ping": result = new { ok = true }; break;
+                        case "/api/front": BringToFront(); result = new { ok = true }; break;
                         case "/api/settings": result = Settings(); break;
                         case "/api/setsetting": result = SetSetting(Arg(args, "key"), Arg(args, "value")); break;
                         case "/api/open": OpenPath(Arg(args, "what")); result = new { ok = true }; break;

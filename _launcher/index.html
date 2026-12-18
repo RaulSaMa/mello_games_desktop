@@ -1033,6 +1033,7 @@ S("#sAddFolder").onclick = async () => {
 };
 load("/api/state");
 try{ window.focus(); }catch{}   // al abrir, que la ventana quede delante
+api("/api/front").catch(() => {});
 </script>
 </body>
 </html>
