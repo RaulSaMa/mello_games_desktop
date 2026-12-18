@@ -700,6 +700,11 @@ document.addEventListener("mouseout", e => {
 
 setInterval(refreshPlaying, 10000); // también sirve de "sigo vivo" para el servidor
 
+// Sin zoom: Edge lo guarda en el perfil y descuadra el ajuste a pantalla (fit). Bloquea Ctrl + rueda,
+// el pellizco del panel táctil (llega como Ctrl + rueda) y Ctrl + / Ctrl - / Ctrl 0.
+addEventListener("wheel", e => { if(e.ctrlKey) e.preventDefault(); }, {passive:false});
+addEventListener("keydown", e => { if((e.ctrlKey || e.metaKey) && ["+","-","=","0","Add","Subtract"].includes(e.key)) e.preventDefault(); });
+
 // Cierre: cuando se abre otra copia (o la versión nueva tras actualizar), esta ventana se cierra sola.
 // Se cierra si el programa lo pide, si en el puerto ya responde otra copia, o si el programa ya no está.
 let myId = null, aliveFails = 0;
