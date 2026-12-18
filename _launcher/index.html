@@ -177,6 +177,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   .now .menu[hidden]{display:none}
   .now .menu button{all:unset; padding:10px 14px; border-radius:9px; font-size:14px; cursor:pointer}
   .now .menu button:hover{background:#ffffff14}
+  .now .menu button.danger{color:#ff8a8d}
   .skeleton{height:14px; border-radius:6px; background:linear-gradient(100deg,#1c1c1e 30%,#2c2c2e 50%,#1c1c1e 70%); background-size:300% 100%; animation:shimmer 1.2s infinite}
   /* Corregir el juego: panel flotante encima de la caja (se abre desde el menú ⋯) */
   .now .fix{position:absolute; top:22px; right:22px; z-index:6; width:min(520px,calc(100% - 44px)); max-height:calc(100% - 44px); overflow:auto;
@@ -583,14 +584,14 @@ async function launch(g, el){
 
 // Confirmación en el propio botón: 1er clic -> "¿Seguro?" (rojo, 4 s); 2º clic -> se ejecuta.
 // El 2º clic solo cuenta pasados 400 ms, para que un doble clic accidental no lo dispare.
-function armButton(btn, action){
+function armButton(btn, action, label){
   if(btn.dataset.armed){
     if(Date.now() - btn.dataset.armed < 400) return;
     disarm(btn); action(); return;
   }
   btn.dataset.orig = btn.innerHTML; btn.dataset.armed = Date.now();
   btn.classList.add("armed");
-  btn.innerHTML = {papelera:"🗑 ¿Seguro?", borrar:"⚠ ¿Borrar?", mantener:"✓ ¿Seguro?"}[cfg.onPassed] || "¿Seguro?";
+  btn.innerHTML = label || {papelera:"🗑 ¿Seguro?", borrar:"⚠ ¿Borrar?", mantener:"✓ ¿Seguro?"}[cfg.onPassed] || "¿Seguro?";
   btn._t = setTimeout(() => disarm(btn), 4000);
 }
 function disarm(btn){
@@ -710,6 +711,7 @@ function renderHero(){
           <span class="menu" hidden>
             <button data-a="fix">✎ ${i.appId ? "No es este juego: corregir" : "Buscar el juego a mano"}</button>
             <button data-a="img">🖼 Poner una imagen propia</button>
+            ${passed ? `<button data-a="unpass" class="danger">🗑 Quitar de pasados</button>` : ""}
           </span></span>
       </div></div></div>`;
     box.classList.add("show");
@@ -728,6 +730,7 @@ function renderHero(){
       e.preventDefault(); e.stopPropagation();
       const a = b.dataset.a;
       if(a === "more"){ menu.hidden = !menu.hidden; return; }
+      if(a === "unpass"){ armButton(b, () => { menu.hidden = true; unpass(g); }, "🗑 ¿Quitar? Pulsa otra vez"); return; }   // el menú sigue abierto para confirmar
       menu.hidden = true;
       if(a === "fix"){ openFix(g, passed); return; }
       if(a === "img"){ customImage(g, passed); return; }
@@ -829,6 +832,14 @@ async function applyFix(g, passed, appid){
   if(!r.ok){ toast(r.error || "No se pudo corregir", true); searchFix(g, passed); return; }
   state = r.state; render();
   toast(`✓ ${reopenSheet(g, passed).title}`);
+}
+// Quitar un juego de pasados (⋯ en la caja de arriba). Si su carpeta sigue en la biblioteca, vuelve a pendientes.
+async function unpass(g){
+  const r = await api("/api/removepassed", {title:g.id}).catch(() => ({error:"Sin conexión"}));
+  if(!r.ok){ toast(r.error || "No se pudo quitar", true); return; }
+  delete infoCache["p:" + g.id];
+  sel = null; state = r.state; render();
+  toast(r.back ? `«${g.title}» vuelve a pendientes` : `«${g.title}» quitado de pasados`);
 }
 async function customImage(g, passed){
   const r = await api("/api/customimage", {id:g.id, passed:passed?1:0}).catch(() => ({error:"Sin conexión"}));

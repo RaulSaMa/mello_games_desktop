@@ -418,7 +418,7 @@ public static class App
     }
 
     // ---------- Actualizaciones (solo si el programa está dentro de un clon de git) ----------
-    public const string AppVersion = "1.12";
+    public const string AppVersion = "1.13";
     static string GitExe;                       // null = sin git o sin .git: no hay actualizaciones
     static readonly object UpdLock = new object();
     static bool updBusy;
@@ -989,6 +989,7 @@ public static class App
                         case "/api/reload": Scan(); result = State(); break;
                         case "/api/launch": result = Launch(Arg(args, "id")); break;
                         case "/api/done": result = MarkDone(Arg(args, "id")); break;
+                        case "/api/removepassed": result = RemovePassed(Arg(args, "title")); break;
                         case "/api/addpassed": result = AddPassed(Arg(args, "title"), Arg(args, "appid")); break;
                         case "/api/setappid": result = SetAppId(Arg(args, "id"), Arg(args, "passed") == "1", Arg(args, "appid")); break;
                         case "/api/image": result = FetchImage(Arg(args, "id"), Arg(args, "passed") == "1", Arg(args, "force") == "1"); break;
@@ -1059,6 +1060,24 @@ public static class App
         string text = File.Exists(PasadosPath) ? File.ReadAllText(PasadosPath, Encoding.UTF8) : "";
         string prefix = text.Length > 0 && !text.EndsWith("\n") ? "\r\n" : "";
         File.AppendAllText(PasadosPath, prefix + title + "\r\n", new UTF8Encoding(false));
+    }
+
+    // ⋯ → Quitar de pasados: lo borra de Pasados.txt (y su portada guardada). Si su carpeta sigue ahí, vuelve a pendientes.
+    static object RemovePassed(string title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return new { ok = false, error = "Falta el juego" };
+        if (!File.Exists(PasadosPath)) return new { ok = false, error = "No encuentro el archivo de pasados" };
+        var lines = File.ReadAllLines(PasadosPath, Encoding.UTF8).ToList();
+        int before = lines.Count;
+        lines.RemoveAll(l => l.Trim().Length > 0 && SameTitle(l.Trim(), title));
+        if (lines.Count == before) return new { ok = false, error = "\"" + title + "\" no está en pasados" };
+        try { File.WriteAllLines(PasadosPath, lines, new UTF8Encoding(false)); }
+        catch (Exception ex) { Error("Quitar de pasados \"" + title + "\": no pude escribir " + PasadosPath + ": " + ex.Message); return new { ok = false, error = "No pude guardar: " + ex.Message }; }
+        db.Passed.Remove(Norm(title));
+        SaveDb();
+        bool back = db.Games.Any(kv => Norm(kv.Key) == Norm(title) || Norm(kv.Value.Title) == Norm(title));
+        Log("INFO", "Quitado de pasados: " + title + (back ? " (su carpeta sigue: vuelve a pendientes)" : ""));
+        return new { ok = true, back, state = State() };
     }
 
     static bool SameTitle(string a, string b)
