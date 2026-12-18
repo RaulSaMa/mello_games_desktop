@@ -496,7 +496,8 @@ public static class App
             sf(Environment.SpecialFolder.UserProfile), sf(Environment.SpecialFolder.MyDocuments), sf(Environment.SpecialFolder.Desktop),
             Path.GetDirectoryName(sf(Environment.SpecialFolder.UserProfile)) ?? "", AppDir
         };
-        if (Path.GetPathRoot(full).TrimEnd('\\') == full || forbidden.Any(f => f != "" && string.Equals(f, full, StringComparison.OrdinalIgnoreCase)))
+        bool insideApp = (full + "\\").StartsWith(AppDir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
+        if (Path.GetPathRoot(full).TrimEnd('\\') == full || insideApp || forbidden.Any(f => f != "" && string.Equals(f, full, StringComparison.OrdinalIgnoreCase)))
             return "Esa carpeta no puede ser la de juegos:\n" + full + "\n\nElige una carpeta dedicada solo a los juegos (por ejemplo D:\\Juegos\\Pendientes).";
         return null;
     }
@@ -800,11 +801,30 @@ public static class App
     }
 
     // ---------- Escaneo ----------
+    // Carpetas propias del programa: nunca son juegos.
+    static readonly string[] ProgramDirs = { "src", "docs", "_launcher" };
+
+    // Protección contra "recursividad": el propio programa (o una copia suya) dentro de la carpeta de juegos
+    // no se lista, no se limpia y por tanto nunca se puede lanzar ni mandar a la papelera como "pasado".
+    static bool IsProgramFolder(string dir)
+    {
+        string full = Path.GetFullPath(dir).TrimEnd('\\') + "\\", app = AppDir.TrimEnd('\\') + "\\";
+        if (app.StartsWith(full, StringComparison.OrdinalIgnoreCase)) return true;            // es la carpeta del programa o la contiene
+        return File.Exists(Path.Combine(dir, "MelloIncrementales.exe"))                       // otra copia del programa
+            || File.Exists(Path.Combine(dir, "src", "MelloIncrementales.cs"));
+    }
+
     static void Scan()
     {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var dir in Directory.GetDirectories(Root)) {
             string name = Path.GetFileName(dir);
             if (name.StartsWith("_") || name.StartsWith(".")) continue;
+            if (ProgramDirs.Contains(name.ToLowerInvariant()) && string.Equals(Root.TrimEnd('\\'), AppDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) continue;
+            if (IsProgramFolder(dir)) {
+                if (!skippedLogged.Contains(dir)) { skippedLogged.Add(dir); Log("INFO", "[" + name + "] Ignorada: es la carpeta de MelloIncrementales (o una copia)"); }
+                continue;
+            }
 
             string clean = name;
             if (cfg.CleanFolders) {
@@ -839,11 +859,14 @@ public static class App
                 if (g.Exe == null) Error("[" + name + "] No encuentro ningún .exe jugable en la carpeta (hasta 3 niveles)");
             }
             if (string.IsNullOrEmpty(g.AppId)) g.AppId = FindLocalAppId(gameDir);
+            seen.Add(name);
         }
+        // Fuera lo que ya no existe o ya no cuenta como juego (p. ej. una carpeta que resultó ser el programa)
         foreach (var k in db.Games.Keys.ToList())
-            if (!Directory.Exists(Path.Combine(Root, k))) db.Games.Remove(k);
+            if (!seen.Contains(k)) db.Games.Remove(k);
         SaveDb();
     }
+    static readonly HashSet<string> skippedLogged = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
     // Si la carpeta solo contiene una subcarpeta (típico al descomprimir), sube su contenido un nivel.
     static void Flatten(string dir, string name)
@@ -1045,6 +1068,7 @@ public static class App
 
         // Primero la carpeta (según AlMarcarPasado): si falla (archivo en uso...), no se marca nada.
         string dir = Path.Combine(Root, id);
+        if (IsProgramFolder(dir)) { Error("[" + id + "] Pasado: rechazado, es la carpeta del propio programa"); return new { ok = false, error = "Esa carpeta es la de MelloIncrementales: no se puede borrar" }; }
         if (cfg.OnPassed != "mantener" && Directory.Exists(dir)) {
             try {
                 Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(dir,
