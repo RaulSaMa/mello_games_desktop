@@ -113,8 +113,9 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   .loading .art{background:linear-gradient(100deg,#141416 30%,#26262a 50%,#141416 70%); background-size:300% 100%; animation:shimmer 1.2s infinite}
   @keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
 
-  .passed{cursor:default}
+  .passed{cursor:pointer}   /* se pueden pulsar: suben a la caja de arriba */
   .passed .art{filter:grayscale(1) brightness(.45)}
+  .now > .tile.passed .art{filter:none}   /* en la caja de arriba, a todo color */
   .passed:hover .art{filter:grayscale(.15) brightness(.95); box-shadow:0 20px 40px #000,0 0 0 1px color-mix(in srgb,var(--ok2) 50%,transparent)}
 
   .arriving{animation:arrive .5s}
