@@ -8,7 +8,7 @@
 // Tema sin parpadeo al abrir. "ciclo" = pasa por los cuatro temas, uno tras otro (ver applyTheme)
 const CYCLE = ["boreal", "clasica", "lavanda", "monograma"], CYCLE_MS = 30e3;   // 30 s por tema = duración de la transición (ver CSS)
 const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
-(() => { const t = localStorage.getItem("tema") || "boreal", h = document.documentElement;
+(() => { const t = localStorage.getItem("tema") || "clasica", h = document.documentElement;
   if(t === "ciclo"){ h.dataset.theme = cycleNow(); h.dataset.cycle = "1"; } else h.dataset.theme = t; })();
 </script>
 <style>
@@ -140,7 +140,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   .status.live .dot{background:var(--ok); box-shadow:0 0 0 0 var(--ok); animation:live 1.6s infinite}
   @keyframes live{70%{box-shadow:0 0 0 9px transparent}}
   .now .tile .art{border-radius:14px}
-  .now h3{margin:0; font-size:32px; line-height:1.15; letter-spacing:-.01em}
+  .now h3{margin:0; font-size:32px; line-height:1.15; letter-spacing:-.01em; overflow-wrap:anywhere}   /* nombres sin espacios (Juego.Con.Puntos-GRUPO) no se salen */
   .now h3 .rename{width:100%; font:inherit; letter-spacing:inherit; padding:2px 10px; box-sizing:border-box}
   .now .desc{margin:0; color:#d1d1d6; font-size:16px; line-height:1.55; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden}
   .chips{display:flex; flex-wrap:wrap; gap:6px}
@@ -256,8 +256,6 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   /* ---- Ajustes ---- */
   #gear{position:fixed; right:22px; bottom:18px; z-index:20; width:44px; height:44px; padding:0; display:grid; place-items:center; font-size:21px; opacity:.55}
   #gear:hover{opacity:1; transform:rotate(60deg)}
-  #appFolder{position:fixed; right:74px; bottom:18px; z-index:20; width:44px; height:44px; padding:0; display:grid; place-items:center; font-size:19px; opacity:.55}
-  #appFolder:hover{opacity:1}
   .hleft{grid-column:1; justify-self:start; display:flex; align-items:center; gap:16px}
   /* Marca centrada: icono + AURORA con el degradado del tema y un brillo lento que lo recorre */
   #brand{all:unset; grid-column:2; display:flex; align-items:center; gap:18px; cursor:pointer; transition:transform .25s}
@@ -382,7 +380,6 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   </symbol>
 </svg>
 <div class="bg"><i></i><i></i><i></i><canvas id="stars"></canvas></div><button class="btn" id="gear" title="Ajustes">⚙</button>
-<button class="btn" id="appFolder" title="Abrir la carpeta del programa">📁</button>
 <header>
   <div class="hleft">
   <div class="updwrap">
@@ -472,7 +469,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
       <div class="field">
         <label>Archivos basura</label>
         <div class="junk" id="sJunk"></div>
-        <div class="row"><input class="inp" id="sJunkNew" placeholder="Añadir… (admite *, ej. *.url)" spellcheck="false" style="flex:1"><button class="btn" id="sJunkAdd">Añadir</button></div>
+        <div class="row"><input class="inp" id="sJunkNew" placeholder="Añadir… (nombre exacto, o *.url, *.txt, *.nfo…)" spellcheck="false" style="flex:1"><button class="btn" id="sJunkAdd">Añadir</button></div>
         <div class="hint">Se borran solo en la primera carpeta de cada juego, nunca en subcarpetas.</div>
       </div>
     </div>
@@ -530,6 +527,11 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
       </div>
       <div class="switch"><div><b>Abrir maximizada</b><span>Si no, se abre a 1500×950.</span></div><button class="tgl" data-k="maximizada"></button></div>
       <div class="note">“Abrir en” y “Abrir maximizada” se aplican la próxima vez que abras el programa.</div>
+      <div class="field">
+        <label>Carpeta de Aurora</label>
+        <div class="row"><button class="btn" id="appFolder">📁 Abrir la carpeta del programa</button></div>
+        <div class="hint">Donde están Aurora.exe, Aurora.ini y Pasados.txt.</div>
+      </div>
     </div>
 
     <div class="set-page credits" data-p="creditos">
@@ -559,7 +561,7 @@ const logWeb = (msg, level="error") => fetch("/api/log?" + new URLSearchParams({
 addEventListener("error", e => logWeb(`JS: ${e.message} (${(e.filename||"").split("/").pop()}:${e.lineno})`));
 addEventListener("unhandledrejection", e => logWeb(`JS promesa: ${e.reason?.stack || e.reason}`));
 
-function toast(msg, err){ const t=$("#toast"); t.textContent=msg; t.classList.toggle("err",!!err); t.classList.add("show");
+function toast(msg, err){ const t=$("#toast"); t.textContent=msg || (err ? "Algo ha fallado" : ""); t.classList.toggle("err",!!err); t.classList.add("show");
   clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2600); }
 
 function ago(iso){
@@ -572,13 +574,17 @@ function ago(iso){
 
 function getInfo(g, passed){
   const k = (passed ? "p:" : "g:") + g.id;
-  return infoCache[k] ??= api("/api/info", {id:g.id, passed:passed?1:0}).catch(() => ({error:"Sin conexión"}));
+  return infoCache[k] ??= api("/api/info", {id:g.id, passed:passed?1:0}).catch(() => ({error:"Sin conexión"}))
+    .then(r => { if(r.error) setTimeout(() => delete infoCache[k], 30000); return r; });   // si falló, se reintenta más tarde
 }
 
 // ---------- acciones ----------
+const launching = new Set();
 async function launch(g, el){
+  if(launching.has(g.id)) return;                 // doble clic: no abrir el juego dos veces
+  launching.add(g.id); setTimeout(() => launching.delete(g.id), 3000);
   if(el){ el.classList.add("launching"); setTimeout(()=>el.classList.remove("launching"),900); }
-  const r = await api("/api/launch",{id:g.id});
+  const r = await api("/api/launch",{id:g.id}).catch(() => ({error:"Sin conexión con Aurora"}));
   if(r.ok){ toast(`▶ Abriendo ${g.title}…`); refreshPlaying(); setTimeout(refreshPlaying, 4000); }
   else toast(r.error || "No se pudo abrir", true);
 }
@@ -602,7 +608,7 @@ function disarm(btn){
 
 async function markDone(g, el){
   if(el) el.classList.add("leaving");
-  const [r] = await Promise.all([api("/api/done",{id:g.id}), new Promise(r=>setTimeout(r,450))]);
+  const [r] = await Promise.all([api("/api/done",{id:g.id}).catch(() => ({error:"Sin conexión con Aurora"})), new Promise(r=>setTimeout(r,450))]);
   if(r.error){ toast(r.error,true); el?.classList.remove("leaving"); return; }
   if(sel && !sel.passed && sel.id === g.id) sel = null;
   state = r; render(g.title); toast(`🏆 "${g.title}" añadido a pasados`);
@@ -672,7 +678,7 @@ function passedTile(g, isNew){
 function heroStatus(){
   const {g, passed} = hero, p = state.playing;
   if(passed) return "Pasado";
-  if(p?.id === g.id) return p.running ? "Jugando ahora" : "Última partida · " + ago(p.lastPlayed);
+  if(p?.id === g.id) return p.running ? "Jugando ahora" : p.lastPlayed ? "Última partida · " + ago(p.lastPlayed) : "Pendiente";
   return g.lastPlayed ? "Última partida · " + ago(g.lastPlayed) : "Pendiente";
 }
 // La caja se dibuja de una vez cuando ya está la ficha: así no cambia de alto dos veces (y la rejilla de abajo
@@ -687,6 +693,10 @@ function renderHero(){
   getInfo(g, passed).then(i => {
     if(seq !== heroSeq) return;                 // mientras tanto se eligió otro juego
     const same = box.dataset.key === key;
+    // Mismo juego y con algo a medias (Corregir, cambiar el nombre, menú ⋯): no se rehace, solo el estado
+    if(same && box.querySelector("#fix:not([hidden]), .now h3 input, .now .menu:not([hidden])")){
+      const st = box.querySelector(".st"); if(st) st.textContent = heroStatus(); return;
+    }
     box.dataset.key = key;
     const running = heroRunning(), playable = !passed && g.hasExe !== false;
     const played = !passed && (state.playing?.id === g.id || g.lastPlayed);
@@ -741,8 +751,8 @@ function renderHero(){
       if(a === "play") launch(g, tile);
       if(a === "done") armButton(b, () => markDone(g, document.querySelector(`#pending [data-id="${CSS.escape(g.id)}"]`)));
       if(a === "restore") unpass(g);
-      if(a === "folder"){ const r = await api("/api/folder",{id: passed ? g.folder : g.id}); if(!r.ok) toast(r.error,true); }
-      if(a === "steam"){ const r = await api("/api/steam",{id:g.id, passed:passed?1:0}); if(!r.ok) toast(r.error,true); }
+      if(a === "folder"){ const r = await api("/api/folder",{id: passed ? g.folder : g.id}).catch(() => ({error:"Sin conexión con Aurora"})); if(!r.ok) toast(r.error,true); }
+      if(a === "steam"){ const r = await api("/api/steam",{id:g.id, passed:passed?1:0}).catch(() => ({error:"Sin conexión con Aurora"})); if(!r.ok) toast(r.error,true); }
     });
     // Descripción: 3 líneas; si hay más, clic para verla entera
     const d = box.querySelector(".desc");
@@ -781,11 +791,15 @@ function fitShots(gal){
 addEventListener("resize", () => { const g = document.querySelector(".shotgrid"); if(g) fitShots(g); });
 
 async function refreshPlaying(){
+  if(closingByApp) return;   // esta ventana ya se está cerrando (se abrió otra copia)
   const r = await api("/api/playing").catch(() => null); if(!r) return;
   const a = state.playing, b = r.playing;
   state.playing = b;
   if(a?.id !== b?.id){ render(); return; }
-  if(a?.running !== b?.running){ renderHero(); markCurrent(); fit(); return; }
+  if(a?.running !== b?.running){
+    if(hero && !hero.passed && (hero.g.id === a?.id || hero.g.id === b?.id)){ renderHero(); fit(); }
+    markCurrent(); return;
+  }
   if(b && !b.running && hero && !hero.passed && hero.g.id === b.id){ const s = $("#playing .st"); if(s) s.textContent = heroStatus(); }
 }
 
@@ -826,9 +840,13 @@ function reopenSheet(g, passed){
   const list = passed ? state.passed : state.pending;
   const ng = list.find(x => x.id === g.id) || g;
   delete infoCache[(passed ? "p:" : "g:") + g.id];
-  sel = {id: g.id, passed};
-  $("#playing").dataset.key = "";   // fuerza a redibujarla
-  renderHero(); markCurrent(); fit();
+  // Solo si arriba sigue este juego: si mientras tanto se eligió otro, no se le quita
+  if(!hero || (hero.g.id === g.id && !!hero.passed === !!passed)){
+    sel = {id: g.id, passed};
+    $("#playing").dataset.key = "";   // fuerza a redibujarla
+    renderHero();
+  }
+  markCurrent(); fit();
   return ng;
 }
 async function applyFix(g, passed, appid){
@@ -851,7 +869,8 @@ function renameGame(g, passed, h3){
     const r = await api("/api/rename", {id:g.id, passed:passed?1:0, title:t}).catch(() => ({error:"Sin conexión"}));
     if(!r.ok){ toast(r.error || "No se pudo cambiar el nombre", true); h3.textContent = g.title; return; }
     delete infoCache[(passed ? "p:" : "g:") + g.id];
-    state = r.state; sel = {id: r.id, passed};
+    state = r.state;
+    if(!hero || hero.g.id === g.id) sel = {id: r.id, passed};   // si ya se eligió otro juego, se respeta
     $("#playing").dataset.key = "";
     render(); toast(`✓ Ahora se llama «${t}»`);
   };
@@ -890,14 +909,17 @@ function showShot(k){
 $("#lightbox .prev").onclick = e => { e.stopPropagation(); showShot(lbIdx - 1); };
 $("#lightbox .next").onclick = e => { e.stopPropagation(); showShot(lbIdx + 1); };
 $("#lightbox").onclick = () => $("#lightbox").classList.remove("show");
-$("#lightbox").addEventListener("wheel", e => { if(e.ctrlKey) return; e.preventDefault(); showShot(lbIdx + (e.deltaY > 0 ? 1 : -1)); }, {passive:false});
+let lbWheel = 0;   // un gesto del panel táctil manda muchos eventos: una imagen cada 250 ms
+$("#lightbox").addEventListener("wheel", e => { if(e.ctrlKey) return; e.preventDefault(); if(Date.now() - lbWheel < 250) return; lbWheel = Date.now(); showShot(lbIdx + (e.deltaY > 0 ? 1 : -1)); }, {passive:false});
 document.addEventListener("keydown", e => {
   if(!$("#lightbox").classList.contains("show")) return;
   if(e.key === "ArrowRight"){ e.preventDefault(); showShot(lbIdx + 1); }
   else if(e.key === "ArrowLeft"){ e.preventDefault(); showShot(lbIdx - 1); } });
 document.addEventListener("keydown", e => { if(e.key === "Escape"){
   if($("#lightbox").classList.contains("show")) $("#lightbox").classList.remove("show");
-  else if(document.body.classList.contains("set-open")) closeSettings(); } });
+  else if(document.body.classList.contains("set-open")) closeSettings();
+  else if($(".now .menu:not([hidden])")) $(".now .menu").hidden = true;
+  else if($("#fix:not([hidden])")) $("#fix").hidden = true; } });
 
 // ---------- render + ajuste a pantalla ----------
 function render(newPassedTitle){

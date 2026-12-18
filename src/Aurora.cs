@@ -44,7 +44,7 @@ public class Db
 public class Config
 {
     public static readonly string[] Themes = { "clasica", "boreal", "lavanda", "monograma", "ciclo" };
-    public string Theme = "boreal";            // clasica | boreal | lavanda | monograma | ciclo (pasa por los cuatro)
+    public string Theme = "clasica";           // clasica (por defecto) | boreal | lavanda | monograma | ciclo (pasa por los cuatro)
     public string GamesFolder = "";            // vacío = carpeta del programa
     public string[] OtherFolders = new string[0]; // más carpetas de juegos, de solo lectura (p. ej. la biblioteca de Steam)
     public string PasadosFile = "Pasados.txt"; // relativo a GamesFolder o ruta completa
@@ -53,6 +53,15 @@ public class Config
     public bool CleanFolders = true;
     // Quita "_b1234_ElEnemigos" y cualquier " - Web.NET/.com/..." del final (sin distinguir mayúsculas)
     public string FolderSuffix = @"(_b\d+_[A-Za-z]+|\s*-\s*[\w-]+\.(net|com|org|io|to|cc|me|ws))$";
+    // Un patrón de ArchivosBasura es seguro si es un nombre exacto (sin * ni ?) que no sea de programa,
+    // o "*.ext" con una extensión de las que nunca necesita un juego para arrancar.
+    static readonly string[] SafeJunkExts = { ".url", ".txt", ".nfo", ".png", ".jpg", ".jpeg", ".gif", ".htm", ".html", ".lnk", ".website", ".diz", ".md", ".pdf" };
+    public static bool SafeJunk(string pattern)
+    {
+        string ext = Path.GetExtension(pattern).ToLowerInvariant();
+        if (pattern.IndexOfAny(new[] { '*', '?' }) < 0) return ext != ".exe" && ext != ".dll";
+        return pattern.StartsWith("*.") && pattern.IndexOfAny(new[] { '*', '?' }, 1) < 0 && SafeJunkExts.Contains(ext);
+    }
     public string[] JunkFiles = {
         "*.url", "_LEEME.txt", "elenemigos.png", "Read Me.txt", "Read-Me-Instructions.txt"
     };
@@ -142,7 +151,9 @@ public class Config
             case "limpiarcarpetas": CleanFolders = Yes(v); return YesNo(CleanFolders);
             case "sufijocarpeta": FolderSuffix = v; return v;
             case "archivosbasura":
-                JunkFiles = v.Split('|').Select(s => Path.GetFileName(s.Trim())).Where(s => s != "").ToArray(); return string.Join("|", JunkFiles);
+                var junk = v.Split('|').Select(s => Path.GetFileName(s.Trim())).Where(s => s != "").ToArray();
+                if (junk.Any(j => !SafeJunk(j))) return null;   // se borran sin papelera: solo nombres exactos o *.url, *.txt…
+                JunkFiles = junk; return string.Join("|", JunkFiles);
             case "pais": v = v.ToLowerInvariant(); if (!Regex.IsMatch(v, "^[a-z]{2}$")) return null; SteamCountry = v; return v;
             case "idioma": v = v.ToLowerInvariant(); if (!Regex.IsMatch(v, "^[a-z]+$")) return null; SteamLanguage = v; return v;
             case "clavesteamgriddb": if (v != "" && !Regex.IsMatch(v, "^[A-Za-z0-9]{16,64}$")) return null; SgdbKey = v; return v;
@@ -419,7 +430,7 @@ public static class App
     }
 
     // ---------- Actualizaciones (solo si el programa está dentro de un clon de git) ----------
-    public const string AppVersion = "1.15";
+    public const string AppVersion = "1.16";
     static string GitExe;                       // null = sin git o sin .git: no hay actualizaciones
     static readonly object UpdLock = new object();
     static bool updBusy;
@@ -739,7 +750,9 @@ public static class App
         if (!EditableKeys.Contains(key)) return new { ok = false, error = "Ajuste desconocido" };
         string oldCountry = cfg.SteamCountry, oldLang = cfg.SteamLanguage;
         string stored = cfg.Set(key, value);
-        if (stored == null) return new { ok = false, error = "Valor no válido" };
+        if (stored == null) return new { ok = false, error = key == "archivosbasura"
+            ? "Por seguridad solo se admiten nombres exactos o *.url, *.txt, *.nfo, *.png, *.jpg… (se borran sin pasar por la papelera)"
+            : "Valor no válido" };
         cfg.SetIniValue(AppDir, Config.IniKeys[key], stored);
         Log("INFO", "Ajuste cambiado desde la app: " + Config.IniKeys[key] + "=" + (key == "clavesteamgriddb" ? (stored == "" ? "(vacía)" : "(clave guardada)") : stored));
         // Con clave nueva de SteamGridDB, se vuelve a buscar la portada de los que no tienen
@@ -920,11 +933,28 @@ public static class App
         using (client)
         using (var stream = client.GetStream()) {
             try {
+                client.ReceiveTimeout = 5000;   // conexiones abiertas que nunca mandan nada (precargas de Edge)
                 var reader = new StreamReader(stream, Encoding.ASCII);
                 string requestLine = reader.ReadLine();
                 if (string.IsNullOrEmpty(requestLine)) return;
-                string line;
-                while (!string.IsNullOrEmpty(line = reader.ReadLine())) { }
+                string line, host = "", fetchSite = "", origin = "";
+                while (!string.IsNullOrEmpty(line = reader.ReadLine())) {
+                    int c = line.IndexOf(':'); if (c <= 0) continue;
+                    string hk = line.Substring(0, c).Trim().ToLowerInvariant(), hv = line.Substring(c + 1).Trim();
+                    if (hk == "host") host = hv.ToLowerInvariant();
+                    else if (hk == "sec-fetch-site") fetchSite = hv.ToLowerInvariant();
+                    else if (hk == "origin") origin = hv.ToLowerInvariant();
+                }
+                // Solo la propia ventana de Aurora: una web cualquiera abierta en el navegador no puede usar la API
+                // (borrar juegos, cambiar ajustes…). Host distinto = DNS rebinding; cross-site/otro Origin = CSRF.
+                string self1 = "127.0.0.1:" + cfg.Port, self2 = "localhost:" + cfg.Port;
+                bool hostOk = host == self1 || host == self2;
+                bool originOk = origin == "" || origin == "http://" + self1 || origin == "http://" + self2;
+                if (!hostOk || fetchSite == "cross-site" || fetchSite == "same-site" || !originOk) {
+                    Warn("Petición rechazada (no viene de la ventana de Aurora): Host=" + host + " Sec-Fetch-Site=" + fetchSite + " Origin=" + origin);
+                    Send(stream, 403, "text/plain", Encoding.UTF8.GetBytes("403"));
+                    return;
+                }
 
                 var parts = requestLine.Split(' ');
                 string method = parts[0], target = parts.Length > 1 ? parts[1] : "/";
@@ -958,6 +988,23 @@ public static class App
                     Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Serialize(result)));
                     return;
                 }
+                if (path == "/api/quit") {
+                    Log("INFO", "Se ha abierto otra copia del programa: cierro esta");
+                    Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"));
+                    QuitSoon();
+                    return;
+                }
+                if (path == "/api/alive" || path == "/api/bye" || path == "/api/closing" || path == "/api/ping" || path == "/api/log") { // sin candado: nunca esperan
+                    if (path == "/api/alive") result = new { id = InstanceId, quit = quitting };
+                    else {
+                        if (path == "/api/bye") pageGone.Set();
+                        if (path == "/api/closing") PageClosing();
+                        if (path == "/api/log") Log(Arg(args, "level") == "error" ? "ERROR-WEB" : "AVISO-WEB", Arg(args, "msg"));
+                        result = new { ok = true };
+                    }
+                    Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Serialize(result)));
+                    return;
+                }
                 if (path == "/api/info") { // red fuera del candado para no bloquear la interfaz
                     string appId; lock (Lock) { appId = AppIdFor(Arg(args, "id"), Arg(args, "passed") == "1"); }
                     result = Info(appId);
@@ -971,22 +1018,12 @@ public static class App
                         case "/api/steam": result = OpenSteam(AppIdFor(Arg(args, "id"), Arg(args, "passed") == "1")); break;
                         case "/api/state": result = State(); break;
                         case "/api/config": result = new { theme = cfg.Theme, particles = cfg.Particles, onPassed = cfg.OnPassed, gamesFolder = Root }; break;
-                        case "/api/ping": result = new { ok = true }; break;
                         case "/api/front": BringToFront(); result = new { ok = true }; break;
                         case "/api/settings": result = Settings(); break;
                         case "/api/setsetting": result = SetSetting(Arg(args, "key"), Arg(args, "value")); break;
                         case "/api/open": OpenPath(Arg(args, "what")); result = new { ok = true }; break;
                         case "/api/removefolder": result = RemoveOtherFolder(Arg(args, "path")); break;
                         case "/api/openfolderpath": result = OpenOtherFolder(Arg(args, "path")); break;
-                        case "/api/quit":
-                            Log("INFO", "Se ha abierto otra copia del programa: cierro esta");
-                            Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"));
-                            QuitSoon();
-                            return;
-                        case "/api/alive": result = new { id = InstanceId, quit = quitting }; break;
-                        case "/api/bye": pageGone.Set(); result = new { ok = true }; break;
-                        case "/api/closing": PageClosing(); result = new { ok = true }; break;
-                        case "/api/log": Log(Arg(args, "level") == "error" ? "ERROR-WEB" : "AVISO-WEB", Arg(args, "msg")); result = new { ok = true }; break;
                         case "/api/reload": Scan(); result = State(); break;
                         case "/api/launch": result = Launch(Arg(args, "id")); break;
                         case "/api/done": result = MarkDone(Arg(args, "id")); break;
@@ -1039,7 +1076,14 @@ public static class App
     {
         db = new Db { Games = new Dictionary<string, GameEntry>(), Passed = new Dictionary<string, PassedEntry>() };
         if (File.Exists(DbPath)) {
-            try { db = Json.Deserialize<Db>(File.ReadAllText(DbPath, Encoding.UTF8)) ?? new Db(); } catch { db = new Db(); }
+            try { db = Json.Deserialize<Db>(File.ReadAllText(DbPath, Encoding.UTF8)) ?? new Db(); }
+            catch (Exception ex) {
+                // No se pierde: se aparta como games.json.bad y se empieza de cero (las portadas siguen en img\)
+                string bad = DbPath + ".bad";
+                try { if (File.Exists(bad)) File.Delete(bad); File.Move(DbPath, bad); } catch { }
+                Error("games.json estaba dañado (" + ex.Message + "): lo guardo como games.json.bad y empiezo de cero");
+                db = new Db();
+            }
         }
         if (db.Games == null) db.Games = new Dictionary<string, GameEntry>();
         if (db.Passed == null) db.Passed = new Dictionary<string, PassedEntry>();
@@ -1047,8 +1091,10 @@ public static class App
 
     static void SaveDb()
     {
-        string json = Json.Serialize(db);
-        File.WriteAllText(DbPath, PrettyJson(json), new UTF8Encoding(false));
+        // Se escribe aparte y luego se cambia de golpe: un corte de luz a mitad no deja el archivo a medias
+        string json = Json.Serialize(db), tmp = DbPath + ".tmp";
+        File.WriteAllText(tmp, PrettyJson(json), new UTF8Encoding(false));
+        if (File.Exists(DbPath)) File.Replace(tmp, DbPath, null); else File.Move(tmp, DbPath);
     }
 
     static List<string> ReadPasados()
@@ -1198,10 +1244,12 @@ public static class App
     static void Scan()
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        ScanRoot(Root, true, seen);
+        var unread = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // carpetas que no se pudieron leer ("" = la principal)
+        if (!ScanRoot(Root, true, seen)) unread.Add("");
         foreach (var extra in ExtraRoots()) {
             if (!Directory.Exists(extra)) {
                 if (!skippedLogged.Contains(extra)) { skippedLogged.Add(extra); Warn("Otra carpeta de juegos no encontrada (¿disco desconectado?): " + extra); }
+                unread.Add(extra);
                 continue;
             }
             if (SameOrInside(extra, Root) || SameOrInside(Root, extra)) {
@@ -1211,8 +1259,9 @@ public static class App
             ScanRoot(extra, false, seen);
         }
         // Fuera lo que ya no existe o ya no cuenta como juego (p. ej. una carpeta que resultó ser el programa)
+        // (los de una carpeta que no se ha podido leer se conservan: volverán con su portada y su nombre)
         foreach (var k in db.Games.Keys.ToList())
-            if (!seen.Contains(k)) { db.Games.Remove(k); exeNamesCache.Remove(k); }
+            if (!seen.Contains(k) && !unread.Contains(db.Games[k].Root ?? "")) { db.Games.Remove(k); exeNamesCache.Remove(k); }
         SaveDb();
     }
 
@@ -1220,11 +1269,11 @@ public static class App
     static readonly string[] SteamNonGames = { "steamworks shared", "steamvr", "steam controller configs", "steam linux runtime", "proton" };
 
     // principal = la carpeta de juegos de siempre (se limpia según el .ini); las demás solo se leen.
-    static void ScanRoot(string root, bool principal, HashSet<string> seen)
+    static bool ScanRoot(string root, bool principal, HashSet<string> seen)
     {
         string[] dirs;
         try { dirs = Directory.GetDirectories(root); }
-        catch (Exception ex) { Error("No puedo leer la carpeta de juegos " + root + ": " + ex.Message); return; }
+        catch (Exception ex) { Error("No puedo leer la carpeta de juegos " + root + ": " + ex.Message); return false; }
         var steam = principal ? new Dictionary<string, Tuple<string, string>>() : SteamManifests(root);
         bool isSteamLib = steam.Count > 0;
         foreach (var dir in dirs) {
@@ -1266,6 +1315,7 @@ public static class App
             if (cfg.CleanFolders) {
                 Flatten(dir, name);
                 foreach (var junk in cfg.JunkFiles) {
+                    if (!Config.SafeJunk(junk)) { Warn("ArchivosBasura: ignoro \"" + junk + "\", podría borrar archivos del juego"); continue; }
                     try {
                         foreach (var f in Directory.GetFiles(dir, Path.GetFileName(junk), SearchOption.TopDirectoryOnly)) {
                             File.Delete(f);
@@ -1299,6 +1349,7 @@ public static class App
             if (string.IsNullOrEmpty(g.AppId)) g.AppId = FindLocalAppId(gameDir);
             seen.Add(name);
         }
+        return true;
     }
     static readonly HashSet<string> skippedLogged = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -1543,6 +1594,9 @@ public static class App
         string dir = GameDir(id);
         bool readOnly = g.Root != null;
         if (IsProgramFolder(dir)) { Error("[" + id + "] Pasado: rechazado, es la carpeta del propio programa"); return new { ok = false, error = "Esa carpeta es la de Aurora: no se puede borrar" }; }
+        // Primero se apunta (si Pasados.txt no se puede escribir, no se borra nada)
+        try { AppendPasado(g.Title); }
+        catch (Exception ex) { Error("[" + id + "] Pasado: no pude escribir " + PasadosPath + ": " + ex.Message); return new { ok = false, error = "No pude guardar en la lista de pasados: " + ex.Message }; }
         if (!readOnly && cfg.OnPassed != "mantener" && Directory.Exists(dir)) {
             try {
                 Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(dir,
@@ -1551,12 +1605,12 @@ public static class App
                                              : Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
             } catch (Exception ex) {
                 Error("[" + id + "] Pasado: no pude eliminar la carpeta (" + cfg.OnPassed + "): " + ex.Message);
+                try { RemovePassed(g.Title); } catch { }   // se deshace el apunte: sigue pendiente
                 return new { ok = false, error = "No pude eliminar la carpeta: " + ex.Message };
             }
         }
         Log("INFO", "[" + id + "] Marcado como pasado (" + (readOnly ? "otra carpeta: solo se oculta" : cfg.OnPassed) + ")");
 
-        AppendPasado(g.Title);
         db.Passed[Norm(g.Title)] = new PassedEntry { AppId = g.AppId, Img = g.Img, ImageTried = !string.IsNullOrEmpty(g.Img) };
         // Si la carpeta sigue (mantener u otra carpeta), el juego se conserva con su portada, tienda y nombre:
         // así puede volver a pendientes tal cual. Solo se olvida si su carpeta ya no existe.
@@ -2210,11 +2264,15 @@ public static class App
 
     static string PrettyJson(string json)
     {
-        var sb = new StringBuilder(); int indent = 0; bool inStr = false;
+        var sb = new StringBuilder(); int indent = 0; bool inStr = false, escaped = false;
         for (int i = 0; i < json.Length; i++) {
             char c = json[i];
-            if (c == '"' && (i == 0 || json[i - 1] != '\\')) inStr = !inStr;
-            if (inStr) { sb.Append(c); continue; }
+            if (inStr) {   // dentro de un texto: \" no lo cierra, pero \\" sí (título que acaba en barra invertida)
+                sb.Append(c);
+                if (escaped) escaped = false; else if (c == '\\') escaped = true; else if (c == '"') inStr = false;
+                continue;
+            }
+            if (c == '"') { inStr = true; sb.Append(c); continue; }
             switch (c) {
                 case '{': case '[': sb.Append(c).Append('\n').Append(' ', ++indent * 2); break;
                 case '}': case ']': sb.Append('\n').Append(' ', --indent * 2).Append(c); break;
