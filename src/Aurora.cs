@@ -434,7 +434,7 @@ public static class App
     }
 
     // ---------- Actualizaciones (solo si el programa está dentro de un clon de git) ----------
-    public const string AppVersion = "1.17";
+    public const string AppVersion = "1.18";
     static string GitExe;                       // null = sin git o sin .git: no hay actualizaciones
     static readonly object UpdLock = new object();
     static bool updBusy;
@@ -1160,7 +1160,11 @@ public static class App
         if (title.Length > 120) return new { ok = false, error = "Nombre demasiado largo" };
         if (!string.IsNullOrEmpty(appId) && !Regex.IsMatch(appId, @"^\d{1,10}$") && !IsGog(appId) && !IsEpic(appId)) appId = null;
         if (ReadWanted().Any(t => SameTitle(t, title))) return new { ok = false, error = "\"" + title + "\" ya está en pendientes" };
-        try { AppendLineTo(WantedPath, title); }
+        try {
+            AppendLineTo(WantedPath, title);
+            // Un juego está en Pendientes o en Pasados, nunca en los dos: si estaba pasado, sale de pasados
+            if (EditLines(PasadosPath, title, null) > 0) Log("INFO", "\"" + title + "\" sale de pasados: vuelve a pendientes");
+        }
         catch (Exception ex) { return new { ok = false, error = "No pude guardar: " + ex.Message }; }
         PassedEntry p;
         if (!db.Passed.TryGetValue(Norm(title), out p)) db.Passed[Norm(title)] = new PassedEntry { AppId = string.IsNullOrEmpty(appId) ? null : appId };
@@ -1289,8 +1293,12 @@ public static class App
         if (ReadPasados().Any(t => SameTitle(t, title))) return new { ok = false, error = "\"" + title + "\" ya está en pasados" };
 
         AppendPasado(title);
-        // Si se eligió de las sugerencias de Steam, ya sabemos su AppID: portada y ficha exactas
-        db.Passed[Norm(title)] = new PassedEntry { AppId = string.IsNullOrEmpty(appId) ? null : appId, ImageTried = false };
+        // Un juego está en Pendientes o en Pasados, nunca en los dos: si estaba en pendientes, sale de ahí
+        try { if (EditLines(WantedPath, title, null) > 0) Log("INFO", "\"" + title + "\" sale de pendientes: ya está en pasados"); } catch { }
+        // Si se eligió de las sugerencias, ya sabemos su tienda: portada y ficha exactas (si ya tenía datos, se conservan)
+        PassedEntry old;
+        if (!db.Passed.TryGetValue(Norm(title), out old) || (!string.IsNullOrEmpty(appId) && old.AppId != appId))
+            db.Passed[Norm(title)] = new PassedEntry { AppId = string.IsNullOrEmpty(appId) ? null : appId, ImageTried = false };
         SaveDb();
         Log("INFO", "Añadido a pasados a mano: " + title + (string.IsNullOrEmpty(appId) ? "" : " (AppID " + appId + ")"));
         return new { ok = true, title, state = State() };

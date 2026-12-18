@@ -76,7 +76,8 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   .layout{flex:1; min-height:0; display:flex; gap:36px; padding:6px 40px 24px}
   main{flex:1; min-width:0; display:flex; flex-direction:column}
   /* Instalados, Pendientes y Pasados van en una zona con scroll que se mueve arrastrando con el ratón */
-  #lists{flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:0 8px 12px 0; margin-right:-8px; cursor:grab; scrollbar-width:thin}
+  #lists{flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:0 8px 12px 0; margin-right:-8px; cursor:grab; scrollbar-width:none}
+  #lists::-webkit-scrollbar{display:none}   /* sin barra: se mueve con la rueda o arrastrando */
   #lists.dragging{cursor:grabbing; user-select:none}
   #lists.dragging .tile{pointer-events:none}
   .art img{-webkit-user-drag:none; user-select:none}
@@ -127,6 +128,10 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   /* Pendientes: tamaño de pasados, a todo color */
   .wanted{cursor:pointer}
   .wanted:hover .art{box-shadow:0 20px 40px #000,0 0 0 1px color-mix(in srgb,var(--ok) 55%,transparent)}
+  /* Caja para añadir un pendiente: al final de la lista, con el mismo tamaño */
+  .addtile .art{display:grid; place-items:center; background:transparent; box-shadow:none; border:2px dashed #ffffff30; color:#ffffff80;
+    font-size:34px; font-weight:300; transition:border-color .2s, color .2s, background .2s}
+  .addtile:hover .art{border-color:var(--ok); color:var(--ok); background:color-mix(in srgb,var(--ok) 8%,transparent)}
   .tile .badge{position:absolute; left:8px; top:8px; z-index:2; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700;
     background:var(--grad); color:var(--ink); pointer-events:none}
 
@@ -733,6 +738,11 @@ function passedTile(g, isNew){
   return el;
 }
 
+// Caja ＋ al final de Pendientes: abre el buscador para apuntar un juego
+const addTile = document.createElement("div");
+addTile.className = "tile addtile"; addTile.title = "Añadir un juego que quieres jugar";
+addTile.innerHTML = `<div class="art">＋</div>`;
+addTile.addEventListener("click", e => { e.stopPropagation(); openAdd("wanted"); });
 function wantedTile(g){
   const el = document.createElement("div");
   el.className = "tile wanted" + (g.img ? "" : " noimg") + (!g.img && !g.tried ? " loading" : "") + (isHero(g, true) ? " current" : "");
@@ -1019,37 +1029,24 @@ function render(newPassedTitle){
   const want = state.wanted || [];
   document.body.classList.toggle("nowanted", state.showWanted === false);
   syncList($("#wanted"), want, wantedTile);
-  if(!want.length) $("#wanted").innerHTML = `<p class="empty">Pulsa + para apuntar juegos que quieres jugar.</p>`;
+  $("#wanted").appendChild(addTile);   // la caja ＋ siempre al final
   $("#cWant").textContent = want.length;
   if(!pend.length) $("#pending").innerHTML = `<p class="empty">No hay juegos instalados en tus carpetas.</p>`;
   $("#cPend").textContent = state.pending.length; $("#cPass").textContent = state.passed.length;
   fit();
 }
 
-// Elige el número de columnas para que todo quepa sin scroll (pasados ≈ 70 % del tamaño de pendientes)
+// Columnas de las tres listas según el ancho de la ventana (tamaño de caja fijo)
 function fit(){
-  // Instalados a tamaño grande; Pendientes y Pasados al 70 %. Se busca que todo quepa sin scroll, pero sin
-  // bajar de un tamaño cómodo: si no cabe, la zona de abajo se desplaza (rueda o arrastrando con el ratón).
+  // Tamaño fijo y cómodo: Instalados grandes (~380 px) y Pendientes y Pasados al 70 %. Ya no se encogen para que
+  // quepa todo: si no caben, la zona de abajo se desplaza (rueda o arrastrando con el ratón).
   const L = $("#lists"), P = $("#pending"), V = $("#wanted"), Q = $("#passed");
-  const showW = !document.body.classList.contains("nowanted");
-  const nP = P.querySelectorAll(".tile").length, nV = showW ? V.querySelectorAll(".tile").length : 0, nQ = Q.querySelectorAll(".tile").length;
-  const W = L.clientWidth - 10;
-  const heads = [...L.querySelectorAll("h2")].filter(h => h.offsetParent).reduce((s,h) => { const cs = getComputedStyle(h); return s + h.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom); }, 0);
-  const emptyH = [...L.querySelectorAll(".empty")].filter(e => e.offsetParent).reduce((s,e) => s + e.offsetHeight, 0);
-  const H = L.clientHeight - heads - emptyH - 14;
-  const AR = 215/460, gP = 20, gQ = 14, MIN = 230;
-  const size = (n, c, g) => { const w = (W - (c-1)*g) / c, r = Math.ceil(n / c); return {w, h: r ? r*w*AR + (r-1)*g : 0}; };
-  const maxC = Math.max(1, Math.floor((W + gP) / (MIN + gP)));
-  let best = null;
-  for(let cP = 1; cP <= Math.max(1, Math.min(nP, maxC)); cP++){
-    const p = size(nP, cP, gP);
-    const cQ = Math.max(1, Math.floor((W + gQ) / (p.w*0.7 + gQ)));
-    const v = size(nV, cQ, gQ), q = size(nQ, cQ, gQ);
-    best = {cP, cQ, wP:p.w, wQ:q.w};
-    if(p.h + v.h + q.h <= H) break;
-  }
-  P.style.gridTemplateColumns = `repeat(${best.cP}, ${Math.floor(best.wP)}px)`;
-  V.style.gridTemplateColumns = Q.style.gridTemplateColumns = `repeat(${best.cQ}, ${Math.floor(best.wQ)}px)`;
+  const W = L.clientWidth - 10, gP = 20, gQ = 14, BIG = 380, SMALL = BIG * 0.7;
+  const cols = (target, g) => Math.max(1, Math.floor((W + g) / (target + g)));
+  const cP = cols(BIG, gP), cQ = cols(SMALL, gQ);
+  const wP = Math.floor((W - (cP-1)*gP) / cP), wQ = Math.floor((W - (cQ-1)*gQ) / cQ);
+  P.style.gridTemplateColumns = `repeat(${cP}, ${wP}px)`;
+  V.style.gridTemplateColumns = Q.style.gridTemplateColumns = `repeat(${cQ}, ${wQ}px)`;
 }
 // Arrastrar con el ratón para desplazarse por la zona de abajo. Un clic sin mover sigue eligiendo el juego.
 (() => {
@@ -1300,13 +1297,15 @@ function openAdd(mode){
 function closeAdd(){ $("#addBox").classList.remove("show"); $("#addPassed").classList.remove("on"); $("#addWanted").classList.remove("on"); }
 // Ya está en la lista a la que se añade: se muestra apagado
 const inTarget = s => addMode === "wanted" ? (state.wanted || []).some(w => normT(w.title) === normT(s.name)) : s.passed;
+// Está en la otra lista: se puede elegir y se mueve (un juego no puede estar en Pendientes y Pasados a la vez)
+const inOther = s => addMode === "wanted" ? s.passed : (state.wanted || []).some(w => normT(w.title) === normT(s.name));
 function drawSug(items){
   const typed = $("#addInput").value.trim();
   sug = typed ? [{typed:true, name:typed}, ...items] : [];
   if(sugSel >= sug.length) sugSel = 0;
   $("#addSug").innerHTML = sug.map((s,i) => s.typed
     ? `<li class="typed ${i===sugSel?"sel":""}" data-i="${i}"><img alt=""><span class="nm">➕ Añadir «${esc(s.name)}» tal cual</span></li>`
-    : `<li class="${i===sugSel?"sel":""} ${inTarget(s)?"dis":""}" data-i="${i}"><img src="${esc(s.img||"")}" alt=""><span class="nm">${esc(s.name)}</span>${inTarget(s)?`<em>ya en ${addMode === "wanted" ? "pendientes" : "pasados"}</em>`:`<em>${storeName(s.store)}</em>`}</li>`).join("");
+    : `<li class="${i===sugSel?"sel":""} ${inTarget(s)?"dis":""}" data-i="${i}"><img src="${esc(s.img||"")}" alt=""><span class="nm">${esc(s.name)}</span>${inTarget(s)?`<em>ya en ${addMode === "wanted" ? "pendientes" : "pasados"}</em>`:inOther(s)?`<em>se mueve de ${addMode === "wanted" ? "pasados" : "pendientes"}</em>`:`<em>${storeName(s.store)}</em>`}</li>`).join("");
 }
 $("#addPassed").onclick = e => { e.stopPropagation(); $("#addBox").classList.contains("show") && addMode === "passed" ? closeAdd() : openAdd("passed"); };
 $("#addWanted").onclick = e => { e.stopPropagation(); $("#addBox").classList.contains("show") && addMode === "wanted" ? closeAdd() : openAdd("wanted"); };
