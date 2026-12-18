@@ -736,7 +736,8 @@ public static class App
                 if (path == "/" || path == "/index.html") { SendFile(stream, Path.Combine(DataDir, "index.html"), "text/html; charset=utf-8"); return; }
                 if (path.StartsWith("/img/")) {
                     string file = Path.GetFileName(Uri.UnescapeDataString(path.Substring(5)));
-                    SendFile(stream, Path.Combine(ImgDir, file), "image/jpeg"); return;
+                    string ext = Path.GetExtension(file).ToLowerInvariant();
+                    SendFile(stream, Path.Combine(ImgDir, file), ext == ".png" ? "image/png" : ext == ".webp" ? "image/webp" : ext == ".gif" ? "image/gif" : "image/jpeg"); return;
                 }
                 object result;
                 if (path.StartsWith("/api/update")) { // git tarda: fuera del candado
@@ -750,8 +751,8 @@ public static class App
                     Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Serialize(result)));
                     return;
                 }
-                if (path == "/api/pickfolder") { // el diálogo puede tardar: fuera del candado
-                    result = PickGamesFolder();
+                if (path == "/api/pickfolder" || path == "/api/customimage") { // el diálogo puede tardar: fuera del candado
+                    result = path == "/api/pickfolder" ? PickGamesFolder() : CustomImage(Arg(args, "id"), Arg(args, "passed") == "1");
                     Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Serialize(result)));
                     return;
                 }
@@ -784,6 +785,7 @@ public static class App
                         case "/api/launch": result = Launch(Arg(args, "id")); break;
                         case "/api/done": result = MarkDone(Arg(args, "id")); break;
                         case "/api/addpassed": result = AddPassed(Arg(args, "title"), Arg(args, "appid")); break;
+                        case "/api/setappid": result = SetAppId(Arg(args, "id"), Arg(args, "passed") == "1", Arg(args, "appid")); break;
                         case "/api/image": result = FetchImage(Arg(args, "id"), Arg(args, "passed") == "1", Arg(args, "force") == "1"); break;
                         default: Send(stream, 404, "text/plain", Encoding.UTF8.GetBytes("404")); return;
                     }
@@ -955,7 +957,8 @@ public static class App
             }
 
             GameEntry g;
-            if (!db.Games.TryGetValue(name, out g)) { g = new GameEntry { Title = name }; db.Games[name] = g; Log("INFO", "Juego nuevo: " + name); }
+            if (!db.Games.TryGetValue(name, out g)) { g = new GameEntry { Title = PrettyName(name) }; db.Games[name] = g; Log("INFO", "Juego nuevo: " + name + (g.Title != name ? " (como \"" + g.Title + "\")" : "")); }
+            else if (g.Img == null && g.Title == name) g.Title = PrettyName(name);   // los de antes, sin portada: también con el nombre limpio
             string gameDir = Path.Combine(Root, name);
             if (string.IsNullOrEmpty(g.Exe) || !File.Exists(Path.Combine(gameDir, g.Exe))) {
                 g.Exe = DetectExe(gameDir);
@@ -1240,32 +1243,149 @@ public static class App
         return new { img = ImgUrl(img), title = g != null ? g.Title : id };
     }
 
+    // ---------- Nombre de carpeta → nombre del juego ----------
+    // Las carpetas descargadas traen puntos, versiones, grupos de repack y etiquetas:
+    // "Atomic.Heart.Ultimate.Edition.InsanRamZes" → "Atomic Heart Ultimate Edition".
+    static readonly HashSet<string> JunkTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+        "insanramzes", "fitgirl", "dodi", "elamigos", "codex", "plaza", "skidrow", "reloaded", "cpy", "empress", "tenoke", "rune",
+        "flt", "fairlight", "razor1911", "darksiders", "goldberg", "onlinefix", "steamrip", "kaos", "xatab", "chovka", "decepticon",
+        "igggames", "igg", "gog", "repack", "repacked", "portable", "cracked", "crack", "proper", "multi", "multilanguage",
+        "multilang", "x64", "x86", "64bit", "32bit", "setup", "installer", "anadius", "p2p", "tinyrepacks", "masquerade",
+        "catalyst", "mechanics", "torrent", "dlcs", "dlc", "preinstalled", "prepatched", "steamworks", "fix"
+    };
+    static readonly Regex EditionRx = new Regex(
+        @"\b(game of the year|goty|ultimate|deluxe|digital deluxe|definitive|complete|gold|premium|enhanced|special|collectors?|anniversary|legendary|standard|directors? cut|bundle)\b(\s+edition)?|\bedition\b",
+        RegexOptions.IgnoreCase);
+
+    static string PrettyName(string folder)
+    {
+        string s = folder ?? "";
+        s = Regex.Replace(s, @"[\[\(\{][^\]\)\}]*[\]\)\}]", " ");                                   // [FitGirl Repack], (2023)…
+        s = Regex.Replace(s, @"[\s._-]v\s?\d+([._]\d+)*[a-z]?\b", " ", RegexOptions.IgnoreCase);     // v1.0.2
+        s = Regex.Replace(s, @"\b(build|update|upd|b)[\s._]?\d{3,}\b", " ", RegexOptions.IgnoreCase); // Build 12345
+        s = Regex.Replace(s, @"\bmulti[\s._]?\d+\b", " ", RegexOptions.IgnoreCase);                  // MULTi10
+        s = Regex.Replace(s, @"\b(incl|including)\b.*$", " ", RegexOptions.IgnoreCase);              // Incl. All DLCs…
+        s = Regex.Replace(s, @"-([A-Za-z0-9]+)$", m =>                                                // …-RUNE, -InsanRamZes
+            JunkTags.Contains(m.Groups[1].Value) || Regex.IsMatch(m.Groups[1].Value, "^[A-Z0-9]{3,}$") ? " " : m.Value);
+        s = Regex.Replace(s, @"(?<=[A-Za-z0-9])[._](?=[A-Za-z0-9])|_", " ");                         // Atomic.Heart → Atomic Heart
+        var words = s.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
+                     .Where(w => !JunkTags.Contains(Regex.Replace(w, "[^A-Za-z0-9]", ""))).ToList();
+        s = string.Join(" ", words).Trim(' ', '-', '.', ',', '+');
+        return s.Length > 0 ? s : folder;
+    }
+
+    // Parecido entre un nombre de Steam y el buscado (0 a 1): igual sin signos = 1; si no, palabras en común.
+    static double Likeness(string steamName, string want)
+    {
+        if (Norm(steamName) == Norm(want)) return 1;
+        Func<string, HashSet<string>> words = x => new HashSet<string>(Regex.Split((x ?? "").ToLowerInvariant(), "[^a-z0-9]+")
+            .Where(w => w != "" && w != "the" && w != "of" && w != "and" && w != "edition"));
+        var a = words(steamName); var b = words(want);
+        if (a.Count == 0 || b.Count == 0) return 0;
+        return 2.0 * a.Intersect(b).Count() / (a.Count + b.Count);
+    }
+
+    // Busca en Steam probando de la versión más completa del nombre a la más corta, y se queda con el
+    // resultado que más se parezca. Si nada se parece lo bastante, no elige ninguno (mejor sin portada que
+    // con la de otro juego): se corrige a mano desde la ficha.
     static string SearchSteam(string term, string who)
     {
-        var terms = new List<string> { term };
-        int dash = term.IndexOf(" - ");
-        if (dash > 0) terms.Add(term.Substring(0, dash));
-        var words = term.Split(' ');
-        if (words.Length > 3) terms.Add(string.Join(" ", words.Take(3)));
-        terms = terms.Distinct().ToList();
+        string clean = PrettyName(term);
+        string noEdition = Regex.Replace(EditionRx.Replace(clean, " "), @"\s+", " ").Trim(' ', '-', ':');
+        if (noEdition.Length < 2) noEdition = clean;
+        var terms = new List<string> { clean, noEdition };
+        int dash = clean.IndexOf(" - "); if (dash > 0) terms.Add(clean.Substring(0, dash));
+        var words = noEdition.Split(' ');
+        for (int n = Math.Min(words.Length - 1, 4); n >= 2; n--) terms.Add(string.Join(" ", words.Take(n)));
+        if (words.Length > 1 && words[0].Length >= 5) terms.Add(words[0]);   // último recurso: la primera palabra
+        terms = terms.Where(t => t.Length > 1).Distinct(StringComparer.OrdinalIgnoreCase).Take(7).ToList();
 
+        Dictionary<string, object> best = null; double bestScore = 0; string bestTerm = null; int searched = 0;
         foreach (var t in terms) {
             var res = GetJson("https://store.steampowered.com/api/storesearch/?cc=" + cfg.SteamCountry + "&l=english&term=" + Uri.EscapeDataString(t));
+            searched++;
             var items = res.ContainsKey("items") ? res["items"] as object[] : null;
-            if (items == null || items.Length == 0) continue;
-            var list = items.Cast<Dictionary<string, object>>().ToList();
-            string want = Norm(term);
-            var exact = list.FirstOrDefault(i => Norm(i["name"] as string) == want);
-            var good = list.FirstOrDefault(i => !Regex.IsMatch((string)i["name"], @"\b(Demo|DLC|Soundtrack|OST|Supporter|Pack)\b", RegexOptions.IgnoreCase));
-            var pick = exact ?? good ?? list[0];
-            if (exact == null) {
-                string cands = string.Join(" | ", list.Take(5).Select(i => i["name"] + " (" + i["id"] + ")"));
-                Warn(who + "sin coincidencia exacta en Steam buscando \"" + t + "\"; elijo \"" + pick["name"] + "\" (" + pick["id"] + "). Candidatos: " + cands);
+            if (items == null) continue;
+            foreach (var i in items.Cast<Dictionary<string, object>>()) {
+                string name = i["name"] as string ?? "";
+                if (Regex.IsMatch(name, @"\b(Demo|Soundtrack|OST|Supporter|Artbook|Season Pass)\b", RegexOptions.IgnoreCase)) continue;
+                double s = Math.Max(Likeness(name, noEdition), Likeness(name, clean));
+                if (s > bestScore) { bestScore = s; best = i; bestTerm = t; }
             }
-            return Convert.ToString(pick["id"]);
+            if (bestScore >= 0.99) break;   // coincidencia exacta: no hace falta seguir
         }
-        Error(who + "no encontrado en Steam. Búsquedas probadas: \"" + string.Join("\", \"", terms) + "\" → 0 resultados. ¿Juego que no está en Steam?");
+        if (best != null && bestScore >= 0.5) {
+            if (bestScore < 0.99) Warn(who + "sin coincidencia exacta en Steam; elijo \"" + best["name"] + "\" (" + best["id"] + ", parecido " + bestScore.ToString("0.00") + ", buscando \"" + bestTerm + "\"). Si no es, corrígelo desde la ficha (✎ Corregir)");
+            else if (Norm(clean) != Norm(term)) Log("INFO", who + "encontrado como \"" + best["name"] + "\" buscando \"" + bestTerm + "\"");
+            return Convert.ToString(best["id"]);
+        }
+        if (best != null) Warn(who + "lo más parecido en Steam es \"" + best["name"] + "\" (" + best["id"] + ") y no se parece lo bastante: no lo uso. Búsquedas: \"" + string.Join("\", \"", terms.Take(searched)) + "\". Corrígelo desde la ficha (✎ Corregir)");
+        else Error(who + "no encontrado en Steam. Búsquedas probadas: \"" + string.Join("\", \"", terms.Take(searched)) + "\" → 0 resultados. ¿Juego que no está en Steam? Puedes ponerle una imagen propia desde la ficha");
         return null;
+    }
+
+    // ---------- Corrección a mano desde la ficha ----------
+    // ✎ Corregir: se elige el juego de Steam (o se pega su enlace o AppID) y se descargan su portada y su ficha.
+    static object SetAppId(string id, bool passed, string value)
+    {
+        var m = Regex.Match(value ?? "", @"/app/(\d{1,10})");
+        if (!m.Success) m = Regex.Match(value ?? "", @"^\s*(\d{1,10})\s*$");
+        if (!m.Success) return new { ok = false, error = "Pega un enlace de la tienda de Steam o un AppID (solo números)" };
+        string appId = m.Groups[1].Value;
+        if (passed) {
+            string key = Norm(id); PassedEntry p;
+            if (!db.Passed.TryGetValue(key, out p)) { p = new PassedEntry(); db.Passed[key] = p; }
+            p.AppId = appId; p.Img = null; p.ImageTried = false;
+        } else {
+            GameEntry g; if (!db.Games.TryGetValue(id, out g)) return new { ok = false, error = "Juego desconocido" };
+            g.AppId = appId; g.Img = null; g.ImageTried = false;
+        }
+        Log("INFO", "[" + id + "] Corregido a mano: AppID " + appId);
+        FetchImage(id, passed, true);   // portada y nombre de Steam
+        return new { ok = true, state = State() };
+    }
+
+    // 🖼 Imagen propia: para juegos que no están en Steam o cuya portada no gusta.
+    static readonly string[] ImageExts = { ".jpg", ".jpeg", ".png", ".webp", ".gif" };
+    static object CustomImage(string id, bool passed)
+    {
+        string file = PickImageFile();
+        if (file == null) return new { cancelled = true };
+        if (!ImageExts.Contains(Path.GetExtension(file).ToLowerInvariant())) return new { ok = false, error = "Elige una imagen JPG, PNG, WEBP o GIF" };
+        if (new FileInfo(file).Length > 20 * 1024 * 1024) return new { ok = false, error = "La imagen es demasiado grande (máx. 20 MB)" };
+        lock (Lock) {
+            GameEntry g = null; PassedEntry p = null;
+            if (passed) { string key = Norm(id); if (!db.Passed.TryGetValue(key, out p)) { p = new PassedEntry(); db.Passed[key] = p; } }
+            else if (!db.Games.TryGetValue(id, out g)) return new { ok = false, error = "Juego desconocido" };
+            string old = passed ? p.Img : g.Img;
+            // Nombre nuevo cada vez: así la ventana no muestra la imagen anterior guardada en caché
+            string name = "propia_" + new string(Norm(id).Take(40).ToArray()) + "_" + DateTime.Now.Ticks + Path.GetExtension(file).ToLowerInvariant();
+            try { File.Copy(file, Path.Combine(ImgDir, name)); }
+            catch (Exception ex) { Error("[" + id + "] Imagen propia: " + ex.Message); return new { ok = false, error = "No pude copiar la imagen: " + ex.Message }; }
+            if (old != null && old.StartsWith("propia_")) try { File.Delete(Path.Combine(ImgDir, old)); } catch { }
+            if (passed) { p.Img = name; p.ImageTried = true; } else { g.Img = name; g.ImageTried = true; }
+            SaveDb();
+            Log("INFO", "[" + id + "] Imagen propia: " + file);
+            return new { ok = true, state = State() };
+        }
+    }
+
+    static string PickImageFile()
+    {
+        string result = null;
+        var t = new Thread(() => {
+            using (var owner = new System.Windows.Forms.Form {
+                TopMost = true, ShowInTaskbar = false, FormBorderStyle = System.Windows.Forms.FormBorderStyle.None,
+                StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen, Size = new System.Drawing.Size(1, 1), Opacity = 0 })
+            using (var dlg = new System.Windows.Forms.OpenFileDialog {
+                Title = "Elige la imagen del juego", Filter = "Imágenes|*.jpg;*.jpeg;*.png;*.webp;*.gif" }) {
+                owner.Show(); owner.Activate();
+                if (dlg.ShowDialog(owner) == System.Windows.Forms.DialogResult.OK) result = dlg.FileName;
+            }
+        });
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start(); t.Join();
+        return result;
     }
 
     static WebClient NewClient()
