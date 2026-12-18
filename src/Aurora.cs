@@ -359,7 +359,14 @@ public static class App
         ImgDir = Path.Combine(DataDir, "img");
         DbPath = Path.Combine(DataDir, "games.json");
         Directory.CreateDirectory(ImgDir);
+        // TLS 1.2 y, en Windows 11 (el primero que trae TLS 1.3 activado), también 1.3: egdata.app solo acepta 1.3.
+        // 12288 = Tls13, que no existe en las referencias de .NET 4.0. En Windows 10 se queda en 1.2: allí pedir 1.3 rompe las conexiones.
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+        try {
+            int build; object cb = Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber", null);
+            if (cb != null && int.TryParse(cb.ToString(), out build) && build >= 22000)
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)12288;
+        } catch { ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12; }
 
         // Si ya hay una instancia abierta, le pedimos que cierre su ventana y salga, y ocupamos su sitio.
         TcpListener listener = TryListen();
@@ -411,7 +418,7 @@ public static class App
     }
 
     // ---------- Actualizaciones (solo si el programa está dentro de un clon de git) ----------
-    public const string AppVersion = "1.10";
+    public const string AppVersion = "1.11";
     static string GitExe;                       // null = sin git o sin .git: no hay actualizaciones
     static readonly object UpdLock = new object();
     static bool updBusy;
@@ -1398,7 +1405,7 @@ public static class App
 
     static object Info(string appId)
     {
-        if (string.IsNullOrEmpty(appId)) { Warn("Ficha: juego sin AppID de Steam ni GOG, no hay información"); return new { error = "Sin datos de la tienda" }; }
+        if (string.IsNullOrEmpty(appId)) { Warn("Ficha: juego sin tienda (Steam, GOG o Epic), no hay información"); return new { error = "Sin datos de la tienda" }; }
         if (IsGog(appId)) {
             try { return GogInfo(appId.Substring(4)); }
             catch (Exception ex) { Error("Ficha: GOG no devolvió datos para " + appId + ": " + ex.Message); return new { error = "GOG no devolvió datos" }; }
