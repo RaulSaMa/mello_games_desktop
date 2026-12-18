@@ -973,15 +973,19 @@ async function fillImages(){
 }
 async function load(path){ state = await api(path); render(); fillImages(); }
 
-$("#reload").onclick = async () => {
-  const b=$("#reload"); b.disabled=true; b.classList.add("spin");
+// Recargar: vuelve a leer las carpetas. quiet = al cerrar Ajustes (solo avisa si hay juegos nuevos, sin mirar GitHub)
+async function reloadLibrary(quiet){
+  const b=$("#reload"); if(b.disabled) return;   // ya hay una recarga en marcha
+  b.disabled=true; b.classList.add("spin");
   const before = new Set(state.pending.map(g=>g.id));
   // A la vez, consulta GitHub: si hay versión nueva aparece el botón verde (sin clon de git no hace nada)
-  api("/api/update/check").then(showUpdate).catch(() => {});
+  if(!quiet) api("/api/update/check").then(showUpdate).catch(() => {});
   try{ await load("/api/reload"); const n = state.pending.filter(g=>!before.has(g.id)).length;
-       toast(n ? `✨ ${n} juego${n>1?"s":""} nuevo${n>1?"s":""}` : "Sin carpetas nuevas"); }
+       if(n || !quiet) toast(n ? `✨ ${n} juego${n>1?"s":""} nuevo${n>1?"s":""}` : "Sin carpetas nuevas"); }
+  catch{ if(!quiet) toast("No se pudo recargar", true); }
   finally{ b.disabled=false; b.classList.remove("spin"); }
-};
+}
+$("#reload").onclick = () => reloadLibrary(false);
 
 // Inclinación 3D con reflejo de luz
 document.addEventListener("mousemove", e => {
@@ -1107,7 +1111,11 @@ async function openSettings(page){
   if(page) showPage(page);
   document.body.classList.add("set-open");
 }
-function closeSettings(){ document.body.classList.remove("set-open"); }
+function closeSettings(){
+  if(!document.body.classList.contains("set-open")) return;
+  document.body.classList.remove("set-open");
+  reloadLibrary(true);   // al salir de Ajustes se recarga todo con lo que se haya cambiado
+}
 function showPage(p){
   SA(".set-nav button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
   SA(".set-page").forEach(d => d.classList.toggle("on", d.dataset.p === p));
