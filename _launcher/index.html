@@ -118,34 +118,25 @@
   .chips span{font-size:12px; padding:3px 10px; border-radius:999px; background:#ffffff14; color:#d1d1d6}
   .now .actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:auto}
 
-  /* ---- Ficha (panel lateral) ---- */
-  #sheetBg{position:fixed; inset:0; z-index:35; background:#0008; backdrop-filter:blur(3px); opacity:0; pointer-events:none; transition:opacity .25s}
-  #sheet{position:fixed; top:0; right:0; bottom:0; z-index:36; width:min(560px,94vw); background:#111113f2; border-left:1px solid #ffffff1a;
-    backdrop-filter:blur(30px); box-shadow:-30px 0 80px #000c; transform:translateX(105%); transition:transform .35s cubic-bezier(.2,.8,.2,1);
-    overflow-y:auto; display:flex; flex-direction:column}
-  body.sheet-open #sheetBg{opacity:1; pointer-events:auto}
-  body.sheet-open #sheet{transform:none}
-  #sheet .hero{position:relative}
-  #sheet .hero img{width:100%; display:block}
-  #sheet .hero::after{content:""; position:absolute; inset:auto 0 0 0; height:60%; background:linear-gradient(transparent,#111113)}
-  #sheet .close{position:absolute; top:12px; right:12px; z-index:2; width:34px; height:34px; padding:0; display:grid; place-items:center}
-  #sheet .content{padding:0 26px 30px; margin-top:-36px; position:relative; z-index:1; display:flex; flex-direction:column; gap:14px}
-  #sheet h3{margin:0; font-size:26px; line-height:1.15}
-  #sheet .meta{color:var(--muted); font-size:13px}
-  #sheet .review{font-weight:700; font-size:14px}
-  #sheet .review small{color:var(--muted); font-weight:400}
-  #sheet p{margin:0; color:#d1d1d6; line-height:1.55; font-size:15px}
-  #sheet .actions{display:flex; gap:8px; flex-wrap:wrap}
-  .shots{display:grid; grid-template-columns:1fr 1fr; gap:8px}
-  .shots img{width:100%; border-radius:8px; display:block; cursor:zoom-in; transition:transform .2s, box-shadow .2s}
-  .shots img:hover{transform:scale(1.03); box-shadow:0 10px 24px #000}
+  /* ---- Ficha dentro de la caja principal ---- */
+  .now .meta{color:var(--muted); font-size:13px}
+  .now .meta b{color:var(--text); font-weight:700}
+  .now .desc.open{-webkit-line-clamp:unset; display:block}
+  .now .desc.long{cursor:pointer}
+  .now > .tile.playable .art::before{content:"▶"; position:absolute; inset:0; z-index:1; display:grid; place-items:center; font-size:54px;
+    color:#fff; background:#0006; opacity:0; transition:opacity .2s; text-shadow:0 4px 20px #000}
+  .now > .tile.playable:hover .art::before{opacity:1}
+  .now > .tile:not(.playable){cursor:default}
+  .shots{display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; scrollbar-width:thin}
+  .shots img{height:72px; aspect-ratio:16/9; object-fit:cover; border-radius:8px; display:block; flex:none; cursor:zoom-in; transition:transform .2s, box-shadow .2s}
+  .shots img:hover{transform:scale(1.05); box-shadow:0 10px 24px #000}
   .skeleton{height:14px; border-radius:6px; background:linear-gradient(100deg,#1c1c1e 30%,#2c2c2e 50%,#1c1c1e 70%); background-size:300% 100%; animation:shimmer 1.2s infinite}
   /* Corregir el juego: una línea de texto discreta al final de la ficha y su buscador */
-  #sheet .fixline{font-size:12.5px; color:#ffffff55; margin-top:6px}
-  #sheet .fixline a{color:#ffffff80; text-decoration:none; border-bottom:1px dotted #ffffff40}
-  #sheet .fixline a:hover{color:var(--ok); border-color:var(--ok)}
-  #sheet .fix{display:flex; flex-direction:column; gap:8px; padding:12px; border-radius:14px; background:#ffffff08; border:1px solid #ffffff1a}
-  #sheet .fix[hidden]{display:none}
+  .now .fixline{font-size:12.5px; color:#ffffff55}
+  .now .fixline a{color:#ffffff80; text-decoration:none; border-bottom:1px dotted #ffffff40}
+  .now .fixline a:hover{color:var(--ok); border-color:var(--ok)}
+  .now .fix{display:flex; flex-direction:column; gap:8px; padding:12px; border-radius:14px; background:#ffffff08; border:1px solid #ffffff1a; max-width:640px}
+  .now .fix[hidden]{display:none}
   #fixIn{font:inherit; font-size:14px; color:var(--text); padding:10px 12px; border-radius:10px; background:#0009; border:1px solid #ffffff2a; outline:none}
   #fixIn:focus{border-color:var(--ok)}
   #fixList{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px}
@@ -153,8 +144,10 @@
   #fixList li:hover{background:#ffffff14}
   #fixList li img{width:92px; height:34px; object-fit:cover; border-radius:5px; background:#222; flex:none}
   #fixList li.hint{cursor:default; color:var(--muted); font-size:13px}
+  #fixList li span{flex:1; min-width:0}
+  #fixList li em.store{font-style:normal; font-size:11px; color:var(--muted); flex:none}
   #fixList li.hint:hover{background:none}
-  #sheet .fix small{color:var(--muted); font-size:11.5px}
+  .now .fix small{color:var(--muted); font-size:11.5px}
   #lightbox{position:fixed; inset:0; z-index:45; display:none; place-items:center; background:#000e; cursor:zoom-out}
   #lightbox.show{display:grid; animation:fadein .2s}
   #lightbox img{max-width:84vw; max-height:86vh; border-radius:12px; box-shadow:0 30px 80px #000}
@@ -253,6 +246,8 @@
   .field > label{font-weight:700; font-size:14px}
   .field .hint{color:var(--muted); font-size:12.5px; line-height:1.45}
   .row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+  .range{width:100%; accent-color:var(--ok); cursor:pointer}
+  .rangeval{font-weight:400; color:var(--muted); margin-left:6px}
   .others{display:flex; flex-direction:column; gap:8px} .others:empty{display:none}
   .others .path.missing{opacity:.55; text-decoration:line-through}
   .others .tag{font-family:inherit; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; margin-right:8px;
@@ -342,8 +337,6 @@
   </main>
 </div>
 
-<div id="sheetBg"></div>
-<section id="sheet"></section>
 <div id="lightbox"><button class="nav prev" title="Anterior (←)">‹</button><img alt=""><button class="nav next" title="Siguiente (→)">›</button><span class="count"></span></div>
 
 <div id="setBg"></div>
@@ -353,7 +346,7 @@
     <button data-p="biblioteca" class="on">📚 Biblioteca</button>
     <button data-p="pasados">🏆 Al pasarte un juego</button>
     <button data-p="limpieza">🧹 Limpieza</button>
-    <button data-p="steam">🎮 Steam</button>
+    <button data-p="steam">🎮 Tiendas</button>
     <button data-p="ventana">🖥️ Ventana</button>
     <span class="spacer"></span>
     <button data-p="creditos">✨ Créditos</button>
@@ -391,9 +384,9 @@
       <h3>Al pasarte un juego</h3>
       <p class="lead">Qué hacer con su carpeta cuando lo marcas como pasado. El título siempre se añade a la lista de pasados.</p>
       <div class="opts" data-k="almarcarpasado">
-        <button class="opt" data-v="papelera"><b>🗑 Papelera</b><span>Se envía a la papelera de reciclaje. Recuperable. Recomendado.</span></button>
+        <button class="opt" data-v="mantener"><b>📦 Mantener</b><span>La carpeta se queda donde está; el juego solo se oculta. Por defecto: no se borra nada.</span></button>
+        <button class="opt" data-v="papelera"><b>🗑 Papelera</b><span>Se envía a la papelera de reciclaje. Recuperable.</span></button>
         <button class="opt danger" data-v="borrar"><b>⚠ Borrar</b><span>Se borra definitivamente. Libera espacio al momento.</span></button>
-        <button class="opt" data-v="mantener"><b>📦 Mantener</b><span>La carpeta se queda donde está; el juego solo se oculta.</span></button>
       </div>
     </div>
 
@@ -411,8 +404,9 @@
     </div>
 
     <div class="set-page" data-p="steam">
-      <h3>Steam</h3>
-      <p class="lead">Portadas, descripciones y precios de la ficha de cada juego.</p>
+      <h3>Tiendas</h3>
+      <p class="lead">De dónde salen las portadas y la ficha de cada juego: primero Steam; si no está, GOG;
+        y si tampoco, SteamGridDB (solo la portada, si pones tu clave).</p>
       <div class="field">
         <label for="sLang">Idioma de las descripciones</label>
         <select class="sel" id="sLang" data-k="idioma">
@@ -431,6 +425,14 @@
         </select>
         <div class="hint">Al cambiar idioma o país, las fichas guardadas se vuelven a descargar.</div>
       </div>
+      <div class="field">
+        <label for="sSgdb">Clave de SteamGridDB (opcional)</label>
+        <div class="row"><input class="inp" id="sSgdb" type="password" spellcheck="false" autocomplete="off" placeholder="Sin clave: no se usa" style="flex:1">
+          <button class="btn" id="sSgdbSave">Guardar</button></div>
+        <div class="hint">Gratis: crea una cuenta en steamgriddb.com → Preferencias → API y copia aquí la clave.
+          Solo se usa para la portada de los juegos que no están ni en Steam ni en GOG. Se guarda en tu Aurora.ini, que no se sube a ningún sitio.
+          Déjala vacía y guarda para dejar de usarla.</div>
+      </div>
     </div>
 
     <div class="set-page" data-p="ventana">
@@ -444,6 +446,11 @@
           <button class="opt" data-v="lavanda"><i class="sw" style="background:linear-gradient(90deg,#120B24 0 34%,#7C3AED 34% 67%,#A5F3FC 67%)"></i><b>Amanecer lavanda</b><span>Morado con brillo celeste.</span></button>
           <button class="opt" data-v="monograma"><i class="sw" style="background:linear-gradient(90deg,#0A0A12 0 34%,#67E8F9 34% 67%,#C084FC 67%)"></i><b>Monograma</b><span>Negro con celeste y violeta.</span></button>
         </div>
+      </div>
+      <div class="field">
+        <label for="sParticles">Estrellas del fondo <span id="sParticlesVal" class="rangeval"></span></label>
+        <input type="range" id="sParticles" class="range" min="0" max="1000" step="10">
+        <div class="hint">De ninguna a diez veces más que lo normal (100 %). Se ve al momento mientras arrastras.</div>
       </div>
       <div class="field">
         <label>Abrir en</label>
@@ -527,11 +534,40 @@ function disarm(btn){
 }
 
 async function markDone(g, el){
-  closeSheet();
   if(el) el.classList.add("leaving");
   const [r] = await Promise.all([api("/api/done",{id:g.id}), new Promise(r=>setTimeout(r,450))]);
   if(r.error){ toast(r.error,true); el?.classList.remove("leaving"); return; }
+  if(sel && !sel.passed && sel.id === g.id) sel = null;
   state = r; render(g.title); toast(`🏆 "${g.title}" añadido a pasados`);
+}
+
+// ---------- Juego seleccionado (caja de arriba) ----------
+// Pulsar una caja la selecciona y la sube a la caja de arriba con su ficha; solo desde ahí se juega.
+// Sin selección, arriba sale el último juego al que se jugó.
+let sel = null;          // {id, passed}
+let hero = null;         // lo que muestra la caja de arriba: {g, passed}
+function heroTarget(){
+  if(sel){
+    const g = (sel.passed ? state.passed : state.pending).find(x => x.id === sel.id);
+    if(g) return {g, passed: sel.passed};
+    sel = null;
+  }
+  const p = state.playing, g = p && state.pending.find(x => x.id === p.id);
+  return g ? {g, passed:false} : null;
+}
+const isHero = (g, passed) => !!hero && hero.passed === passed && hero.g.id === g.id;
+const heroRunning = () => !!hero && !hero.passed && state.playing?.id === hero.g.id && !!state.playing.running;
+
+function selectGame(g, passed){
+  sel = {id: g.id, passed};
+  renderHero(); markCurrent(); fit();
+  $("#main").scrollTo({top: 0, behavior: "smooth"});
+}
+function markCurrent(){
+  document.querySelectorAll(".tile.current").forEach(t => t.classList.remove("current", "running"));
+  if(!hero) return;
+  const t = document.querySelector(`#${hero.passed ? "passed" : "pending"} [data-id="${CSS.escape(hero.g.id)}"]`);
+  if(t){ t.classList.add("current"); t.classList.toggle("running", heroRunning()); }
 }
 
 // ---------- tarjetas ----------
@@ -539,60 +575,96 @@ function pendingTile(g){
   const el=document.createElement("div");
   el.dataset.id = g.id; el.title = g.title;
   const loading = !g.img && !g.tried;
-  const cur = state.playing?.id === g.id;
+  const cur = isHero(g, false);
   el.className = "tile pending" + (g.img ? "" : " noimg") + (loading ? " loading" : "")
-    + (cur ? " current" + (state.playing.running ? " running" : "") : "");
+    + (cur ? " current" + (heroRunning() ? " running" : "") : "");
   el.innerHTML = (g.img
     ? `<div class="art"><img src="${g.img}" alt=""></div>`
     : `<div class="art">${loading ? "" : `<b>${esc(g.title)}</b>`}</div>`)
-    + `<button class="chip-btn info" title="Ficha">ⓘ</button><button class="chip-btn done">✓ Pasado</button>`;
+    + `<button class="chip-btn done">✓ Pasado</button>`;
   el.addEventListener("click", e => {
     if(e.target.closest(".done")){ e.stopPropagation(); armButton(e.target.closest(".done"), () => markDone(g, el)); return; }
-    if(e.target.closest(".info")){ e.stopPropagation(); openSheet(g, false); return; }
-    launch(g, el);
+    selectGame(g, false);
   });
-  el.addEventListener("contextmenu", e => { e.preventDefault(); openSheet(g, false); });
+  el.addEventListener("contextmenu", e => { e.preventDefault(); selectGame(g, false); });
   return el;
 }
 
 function passedTile(g, isNew){
   const el=document.createElement("div");
-  el.className = "tile passed" + (g.img ? "" : " noimg") + (isNew ? " arriving" : "") + (!g.img && !g.tried ? " loading" : "");
+  el.className = "tile passed" + (g.img ? "" : " noimg") + (isNew ? " arriving" : "") + (!g.img && !g.tried ? " loading" : "")
+    + (isHero(g, true) ? " current" : "");
   el.title = g.title; el.dataset.id = g.id;
-  el.innerHTML = (g.img ? `<div class="art"><img src="${g.img}" alt=""></div>`
-                        : `<div class="art"><b>${esc(g.title)}</b></div>`)
-               + `<button class="chip-btn info" title="Ficha">ⓘ</button>`;
-  el.addEventListener("click", e => { if(e.target.closest(".info")) openSheet(g, true); });
-  el.addEventListener("contextmenu", e => { e.preventDefault(); openSheet(g, true); });
+  el.innerHTML = g.img ? `<div class="art"><img src="${g.img}" alt=""></div>` : `<div class="art"><b>${esc(g.title)}</b></div>`;
+  el.addEventListener("click", () => selectGame(g, true));
+  el.addEventListener("contextmenu", e => { e.preventDefault(); selectGame(g, true); });
   return el;
 }
 
-// ---------- Jugando ----------
-function renderPlaying(){
-  const p = state.playing, box = $("#playing");
-  box.classList.toggle("show", !!p);
-  if(!p){ box.innerHTML = ""; return; }
-  const g = state.pending.find(x => x.id === p.id) || p;
-  box.innerHTML = `<div class="now">
-      <div class="tile pending" title="${esc(p.title)}"><div class="art">${p.img ? `<img src="${p.img}" alt="">` : ""}</div></div>
+// ---------- Caja de arriba: juego seleccionado con su ficha ----------
+function heroStatus(){
+  const {g, passed} = hero, p = state.playing;
+  if(passed) return "Pasado";
+  if(p?.id === g.id) return p.running ? "Jugando ahora" : "Última partida · " + ago(p.lastPlayed);
+  return g.lastPlayed ? "Última partida · " + ago(g.lastPlayed) : "Pendiente";
+}
+function renderHero(){
+  const box = $("#playing");
+  hero = heroTarget();
+  box.classList.toggle("show", !!hero);
+  if(!hero){ box.innerHTML = ""; box.dataset.key = ""; return; }
+  const {g, passed} = hero, key = (passed ? "p:" : "g:") + g.id, same = box.dataset.key === key;
+  box.dataset.key = key;
+  const running = heroRunning(), playable = !passed && g.hasExe !== false;
+  const played = !passed && (state.playing?.id === g.id || g.lastPlayed);
+  box.innerHTML = `<div class="now${same ? "" : " arriving"}">
+      <div class="tile ${passed ? "passed" : "pending"}${playable ? " playable" : ""}${g.img ? "" : " noimg"}" title="${playable ? "Jugar a " + esc(g.title) : esc(g.title)}">
+        <div class="art">${g.img ? `<img src="${g.img}" alt="">` : `<b>${esc(g.title)}</b>`}</div></div>
       <div class="text">
-        <div class="status ${p.running ? "live" : ""}"><span class="dot"></span><span class="st">${p.running ? "Jugando ahora" : "Última partida · " + ago(p.lastPlayed)}</span></div>
-        <h3>${esc(p.title)}</h3>
-        <div class="chips" id="nowChips"></div>
-        <p class="desc" id="nowDesc"><span class="skeleton" style="display:block;width:60%"></span></p>
-        <div class="actions">
-          <button class="btn primary" id="nowPlay">${p.running ? "▶ En marcha" : "▶ Continuar"}</button>
-          <button class="btn" id="nowInfo">ⓘ Ficha</button>
-          <button class="btn" id="nowDone">✓ Pasado</button>
-        </div></div></div>`;
-  box.querySelector(".tile").onclick = () => launch(g, box.querySelector(".tile"));
-  $("#nowPlay").onclick = () => launch(g);
-  $("#nowInfo").onclick = () => openSheet(g, false);
-  $("#nowDone").onclick = e => armButton(e.currentTarget, () => markDone(g, box.querySelector(".now")));
-  getInfo(g, false).then(i => {
-    if(state.playing?.id !== p.id || !$("#nowDesc")) return;
-    $("#nowDesc").textContent = i.error ? "" : decode(i.description);
-    $("#nowChips").innerHTML = (i.genres || []).slice(0,4).map(x => `<span>${esc(x)}</span>`).join("");
+        <div class="status ${running ? "live" : ""}"><span class="dot"></span><span class="st">${heroStatus()}</span></div>
+        <h3>${esc(g.title)}</h3>
+        <div id="nowBody"><span class="skeleton" style="display:block;width:60%"></span></div>
+      </div></div>`;
+  const tile = box.querySelector(".now > .tile");
+  if(playable) tile.onclick = () => launch(g, tile);
+  getInfo(g, passed).then(i => {
+    if(box.dataset.key !== key || !$("#nowBody")) return;
+    const meta = [i.release, i.developers, i.price].filter(Boolean).map(esc);
+    if(i.recommendations) meta.push(`👍 <b>${i.recommendations.toLocaleString("es-ES")}</b> recomendaciones en Steam`);
+    const desc = i.error ? "" : decode(i.description);
+    $("#nowBody").outerHTML = `
+      ${meta.length ? `<div class="meta">${meta.join(" · ")}</div>` : ""}
+      ${(i.genres||[]).length ? `<div class="chips">${i.genres.slice(0,6).map(x => `<span>${esc(x)}</span>`).join("")}</div>` : ""}
+      ${desc ? `<p class="desc">${esc(desc)}</p>` : ""}
+      <div class="actions">
+        ${playable ? `<button class="btn primary" data-a="play">${running ? "▶ En marcha" : played ? "▶ Continuar" : "▶ Jugar"}</button>` : ""}
+        ${passed ? "" : `<button class="btn" data-a="folder">📁 Carpeta</button>`}
+        ${i.appId ? `<button class="btn" data-a="steam">${i.store === "gog" ? "GOG" : "Steam"} ↗</button>` : ""}
+        ${passed ? "" : `<button class="btn" data-a="done">✓ Pasado</button>`}
+      </div>
+      ${(i.screenshots||[]).length ? `<div class="shots">${i.screenshots.map(s => `<img src="${esc(s.thumb)}" data-full="${esc(s.full)}" alt="" loading="lazy">`).join("")}</div>` : ""}
+      <div class="fixline">${i.appId ? "¿No es este juego?" : "¿No lo encuentra?"} <a href="#" data-a="fix">Corregir</a> · <a href="#" data-a="img">Imagen propia</a></div>
+      <div class="fix" id="fix" hidden>
+        <input id="fixIn" spellcheck="false" autocomplete="off" placeholder="Nombre del juego, enlace de Steam o GOG, o AppID">
+        <ul id="fixList"></ul>
+        <small>Elige el juego correcto · Enter con un enlace o AppID · Esc para cerrar</small>
+      </div>`;
+    box.querySelectorAll(".text [data-a]").forEach(b => b.onclick = async e => {
+      e.preventDefault();
+      const a = b.dataset.a;
+      if(a === "fix"){ openFix(g, passed); fit(); return; }
+      if(a === "img"){ customImage(g, passed); return; }
+      if(a === "play") launch(g, tile);
+      if(a === "done") armButton(b, () => markDone(g, document.querySelector(`#pending [data-id="${CSS.escape(g.id)}"]`)));
+      if(a === "folder"){ const r = await api("/api/folder",{id:g.id}); if(!r.ok) toast(r.error,true); }
+      if(a === "steam"){ const r = await api("/api/steam",{id:g.id, passed:passed?1:0}); if(!r.ok) toast(r.error,true); }
+    });
+    // Descripción: 3 líneas; si hay más, clic para verla entera
+    const d = box.querySelector(".desc");
+    if(d && d.scrollHeight > d.clientHeight + 2){ d.classList.add("long"); d.title = "Clic para ver la descripción entera";
+      d.onclick = () => { d.classList.toggle("open"); fit(); }; }
+    const shots = [...box.querySelectorAll(".shots img")].map(im => im.dataset.full);
+    box.querySelectorAll(".shots img").forEach((im, k) => im.onclick = () => openShots(shots, k));
     fit();
   });
 }
@@ -602,60 +674,14 @@ async function refreshPlaying(){
   const a = state.playing, b = r.playing;
   state.playing = b;
   if(a?.id !== b?.id){ render(); return; }
-  if(a?.running !== b?.running){
-    document.querySelector(`#pending [data-id="${CSS.escape(b.id)}"]`)?.classList.toggle("running", !!b.running);
-    renderPlaying(); fit(); return; }
-  if(b && !b.running){ const s = $("#playing .st"); if(s) s.textContent = "Última partida · " + ago(b.lastPlayed); }
+  if(a?.running !== b?.running){ renderHero(); markCurrent(); fit(); return; }
+  if(b && !b.running && hero && !hero.passed && hero.g.id === b.id){ const s = $("#playing .st"); if(s) s.textContent = heroStatus(); }
 }
-
-// ---------- Ficha ----------
-async function openSheet(g, passed){
-  const sh = $("#sheet");
-  sh.innerHTML = `<div class="hero">${g.img ? `<img src="${g.img}" alt="">` : `<div style="height:120px"></div>`}
-      <button class="btn close" title="Cerrar">✕</button></div>
-    <div class="content"><h3>${esc(g.title)}</h3><div id="shBody">
-      <div class="skeleton" style="width:60%;margin:8px 0"></div><div class="skeleton" style="width:90%;margin:8px 0"></div><div class="skeleton" style="width:80%"></div>
-    </div></div>`;
-  sh.querySelector(".close").onclick = closeSheet;
-  document.body.classList.add("sheet-open"); sh.scrollTop = 0;
-  const i = await getInfo(g, passed);
-  if(!$("#shBody")) return;
-  const meta = [i.release, i.developers, i.price].filter(Boolean).map(esc).join(" · ");
-  $("#shBody").outerHTML = `
-    ${meta ? `<div class="meta">${meta}</div>` : ""}
-    ${i.recommendations ? `<div class="review">👍 ${i.recommendations.toLocaleString("es-ES")} <small>recomendaciones en Steam</small></div>` : ""}
-    ${(i.genres||[]).length ? `<div class="chips">${i.genres.map(x=>`<span>${esc(x)}</span>`).join("")}</div>` : ""}
-    <div class="actions">
-      ${passed ? "" : `<button class="btn primary" data-a="play">▶ Jugar</button><button class="btn" data-a="folder">📁 Carpeta</button>`}
-      ${i.appId ? `<button class="btn" data-a="steam">Steam ↗</button>` : ""}
-      ${passed ? "" : `<button class="btn" data-a="done">✓ Pasado</button>`}
-    </div>
-    ${i.error ? `<p style="color:var(--muted)">${esc(i.error)}</p>` : `<p>${esc(decode(i.description))}</p>`}
-    ${(i.screenshots||[]).length ? `<div class="shots">${i.screenshots.map(s=>`<img src="${esc(s.thumb)}" data-full="${esc(s.full)}" alt="" loading="lazy">`).join("")}</div>` : ""}
-    <div class="fixline">${i.appId ? "¿No es este juego?" : "¿No lo encuentra?"} <a href="#" data-a="fix">Corregir</a> · <a href="#" data-a="img">Imagen propia</a></div>
-    <div class="fix" id="fix" hidden>
-      <input id="fixIn" spellcheck="false" autocomplete="off" placeholder="Nombre del juego, enlace de Steam o AppID">
-      <ul id="fixList"></ul>
-      <small>Elige el juego correcto · Enter con un enlace o AppID · Esc para cerrar</small>
-    </div>`;
-  sh.querySelectorAll("[data-a]").forEach(b => b.onclick = async e => {
-    e.preventDefault();
-    const a = b.dataset.a;
-    if(a === "fix"){ openFix(g, passed); return; }
-    if(a === "img"){ customImage(g, passed); return; }
-    if(a === "play") launch(g);
-    if(a === "done") armButton(b, () => markDone(g, document.querySelector(`#pending [data-id="${CSS.escape(g.id)}"]`)));
-    if(a === "folder"){ const r = await api("/api/folder",{id:g.id}); if(!r.ok) toast(r.error,true); }
-    if(a === "steam"){ const r = await api("/api/steam",{id:g.id, passed:passed?1:0}); if(!r.ok) toast(r.error,true); }
-  });
-  const shots = [...sh.querySelectorAll(".shots img")].map(im => im.dataset.full);
-  sh.querySelectorAll(".shots img").forEach((im, k) => im.onclick = () => openShots(shots, k));
-}
-function closeSheet(){ document.body.classList.remove("sheet-open"); }
 
 // ---------- Corregir el juego desde la ficha (para nombres de carpeta raros) ----------
 let fixT, fixSeq = 0;
-const appIdOf = v => (v.match(/\/app\/(\d{1,10})/) || v.match(/^\s*(\d{1,10})\s*$/) || [])[1];
+const appIdOf = v => (v.match(/\/app\/(\d{1,10})/) || v.match(/^\s*(\d{1,10})\s*$/) || [])[1]
+  || (/gog\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?game\/[a-z0-9_]+/i.test(v) ? v.trim() : undefined);   // enlace de GOG: lo resuelve Aurora
 function openFix(g, passed){
   const box = $("#fix"), inp = $("#fixIn"); if(!box) return;
   box.hidden = false; inp.value = g.title; inp.focus(); inp.select(); searchFix(g, passed);
@@ -671,21 +697,23 @@ function openFix(g, passed){
 async function searchFix(g, passed){
   const list = $("#fixList"), term = $("#fixIn").value.trim(), seq = ++fixSeq;
   const id = appIdOf(term);
-  if(id){ list.innerHTML = `<li class="hint">Pulsa Enter para usar el AppID ${esc(id)}</li>`; return; }
+  if(id){ list.innerHTML = `<li class="hint">Pulsa Enter para usar ${/gog\.com/i.test(id) ? "este enlace de GOG" : "el AppID " + esc(id)}</li>`; return; }
   if(term.length < 2){ list.innerHTML = ""; return; }
   const r = await api("/api/suggest", {term}).catch(() => ({items:[]}));
   if(seq !== fixSeq || !$("#fixList")) return;
   list.innerHTML = r.items.length
-    ? r.items.map(s => `<li data-id="${esc(s.id)}"><img src="${esc(s.img||"")}" alt=""><span>${esc(s.name)}</span></li>`).join("")
-    : `<li class="hint">Nada en Steam con ese nombre. Prueba con menos palabras, o ponle una imagen propia.</li>`;
+    ? r.items.map(s => `<li data-id="${esc(s.id)}"><img src="${esc(s.img||"")}" alt=""><span>${esc(s.name)}</span><em class="store">${s.store === "gog" ? "GOG" : "Steam"}</em></li>`).join("")
+    : `<li class="hint">Nada en Steam ni en GOG con ese nombre. Prueba con menos palabras, o ponle una imagen propia.</li>`;
   list.querySelectorAll("li[data-id]").forEach(li => li.onclick = () => applyFix(g, passed, li.dataset.id));
 }
-// Tras corregir, la ficha se vuelve a abrir con los datos nuevos (el juego puede haber cambiado de nombre)
+// Tras corregir, la ficha de arriba se vuelve a cargar con los datos nuevos (el juego puede haber cambiado de nombre)
 function reopenSheet(g, passed){
   const list = passed ? state.passed : state.pending;
-  const ng = list.find(x => x.id === g.id) || (state.playing?.id === g.id ? state.playing : g);
+  const ng = list.find(x => x.id === g.id) || g;
   delete infoCache[(passed ? "p:" : "g:") + g.id];
-  openSheet(ng, passed);
+  sel = {id: g.id, passed};
+  $("#playing").dataset.key = "";   // fuerza a redibujarla
+  renderHero(); markCurrent(); fit();
   return ng;
 }
 async function applyFix(g, passed, appid){
@@ -701,7 +729,6 @@ async function customImage(g, passed){
   if(!r.ok){ toast(r.error || "No se pudo cambiar la imagen", true); return; }
   state = r.state; render(); reopenSheet(g, passed); toast("Imagen cambiada");
 }
-$("#sheetBg").onclick = closeSheet;
 // ---------- visor de capturas ----------
 let lbList = [], lbIdx = 0;
 function openShots(list, k){ lbList = list; showShot(k); $("#lightbox").classList.add("show"); }
@@ -724,18 +751,17 @@ document.addEventListener("keydown", e => {
   else if(e.key === "ArrowLeft"){ e.preventDefault(); showShot(lbIdx - 1); } });
 document.addEventListener("keydown", e => { if(e.key === "Escape"){
   if($("#lightbox").classList.contains("show")) $("#lightbox").classList.remove("show");
-  else if(document.body.classList.contains("set-open")) closeSettings();
-  else closeSheet(); } });
+  else if(document.body.classList.contains("set-open")) closeSettings(); } });
 
 // ---------- render + ajuste a pantalla ----------
 function render(newPassedTitle){
-  // El juego en portada se queda en su sitio de la cuadrícula; solo se marca con un borde (clase .current)
+  // El juego de la caja de arriba se queda en su sitio de la cuadrícula; solo se marca con un borde (clase .current)
+  renderHero();
   const pend = state.pending;
   $("#pending").replaceChildren(...pend.map(pendingTile));
   $("#passed").replaceChildren(...state.passed.map(g => passedTile(g, g.title === newPassedTitle)));
   if(!pend.length) $("#pending").innerHTML = `<p class="empty">No hay más pendientes. ¡A por más!</p>`;
   $("#cPend").textContent = state.pending.length; $("#cPass").textContent = state.passed.length;
-  renderPlaying();
   fit();
 }
 
@@ -770,7 +796,8 @@ async function loadImage(g, passed, force){
   g.img = r.img || null; g.tried = true; if(r.title) g.title = r.title;
   const cur = document.querySelector(sel);
   if(cur) cur.replaceWith(passed ? passedTile(g) : pendingTile(g));
-  if(force && !g.img) toast(`No encontré "${g.title}" en Steam`, true);
+  if(isHero(g, passed)){ $("#playing").dataset.key = ""; delete infoCache[(passed ? "p:" : "g:") + g.id]; renderHero(); fit(); }
+  if(force && !g.img) toast(`No encontré "${g.title}" ni en Steam ni en GOG`, true);
 }
 async function fillImages(){
   for(const g of state.pending.filter(g => !g.img && !g.tried)) await loadImage(g, false);
@@ -803,11 +830,18 @@ document.addEventListener("mouseout", e => {
 });
 
 // Fondo: polvo de estrellas lento y tenue
+// Cantidad: % de la normal (Ajustes → Ventana, Particulas= en el .ini; se recuerda también aquí para no parpadear)
+let setStarDensity = () => {};
 (() => {
   const c = $("#stars"), ctx = c.getContext("2d"); let W, H, stars = [];
-  const resize = () => { W = c.width = innerWidth; H = c.height = innerHeight;
-    stars = Array.from({length: Math.round(W*H/22000)}, () => ({x:Math.random()*W, y:Math.random()*H,
-      r:Math.random()*1.3+.3, v:Math.random()*.15+.03, p:Math.random()*6.28})); };
+  let pct = +(localStorage.getItem("particulas") ?? 100);
+  const star = () => ({x:Math.random()*W, y:Math.random()*H, r:Math.random()*1.3+.3, v:Math.random()*.15+.03, p:Math.random()*6.28});
+  // Ajusta el número sin rehacer las que ya hay, para que al mover la barra no salte todo el cielo
+  const fill = () => { const n = Math.round(W*H/22000 * pct/100);
+    if(stars.length > n) stars.length = n; else while(stars.length < n) stars.push(star()); };
+  const resize = () => { W = c.width = innerWidth; H = c.height = innerHeight; stars = []; fill(); };
+  setStarDensity = v => { v = Math.max(0, Math.min(1000, +v || 0)); if(v === pct) return; pct = v;
+    try{ localStorage.setItem("particulas", v); }catch{} fill(); };
   resize(); addEventListener("resize", resize);
   (function frame(t){
     ctx.clearRect(0,0,W,H);
@@ -840,9 +874,9 @@ const aliveTimer = setInterval(async () => {
     else if(r.id !== myId){ clearInterval(aliveTimer); closeWindow(); }
   } catch { if(++aliveFails >= 3 && !updating){ clearInterval(aliveTimer); closeWindow(); } }
 }, 1000);
-let cfg = {onPassed:"papelera"};
+let cfg = {onPassed:"mantener"};
 function applyTheme(t){ if(!t) return; document.documentElement.dataset.theme = t; try{ localStorage.setItem("tema", t); }catch{} }
-api("/api/config").then(c => { cfg = c; applyTheme(c.theme); }).catch(() => {});
+api("/api/config").then(c => { cfg = c; applyTheme(c.theme); if(c.particles != null) setStarDensity(c.particles); }).catch(() => {});
 
 // ---------- Ajustes ----------
 const S = s => $("#settings").querySelector(s), SA = s => $("#settings").querySelectorAll(s);
@@ -864,7 +898,8 @@ function fillSettings(s){
     return row;
   }));
   S("#sPasados").value = s.pasadosFile; S("#sPasadosPath").textContent = s.pasadosPath;
-  S("#sLang").value = s.language; S("#sCountry").value = s.country;
+  S("#sLang").value = s.language; S("#sCountry").value = s.country; S("#sSgdb").value = s.sgdbKey || "";
+  S("#sParticles").value = s.particles; S("#sParticlesVal").textContent = s.particles + " %";
   SA('.opts[data-k="almarcarpasado"] .opt').forEach(b => b.classList.toggle("on", b.dataset.v === s.onPassed));
   SA('.opts[data-k="tema"] .opt').forEach(b => b.classList.toggle("on", b.dataset.v === s.theme));
   SA('.seg[data-k="navegador"] button').forEach(b => b.classList.toggle("on", b.dataset.v === s.browser));
@@ -879,7 +914,6 @@ function drawJunk(){
 }
 
 async function openSettings(page){
-  closeSheet();
   fillSettings(await api("/api/settings"));
   if(page) showPage(page);
   document.body.classList.add("set-open");
@@ -916,6 +950,10 @@ SA(".opts .opt, .seg button").forEach(b => b.onclick = () => {
 $("#brand").onclick = () => openSettings("creditos");
 SA(".tgl").forEach(t => t.onclick = () => save(t.dataset.k, t.classList.contains("on") ? "no" : "si"));
 SA(".inp[data-k], .sel[data-k]").forEach(i => i.onchange = () => i.value.trim() && save(i.dataset.k, i.value.trim()));
+S("#sParticles").oninput = e => { setStarDensity(e.target.value); S("#sParticlesVal").textContent = e.target.value + " %"; };
+S("#sParticles").onchange = e => save("particulas", e.target.value);
+S("#sSgdbSave").onclick = () => save("clavesteamgriddb", S("#sSgdb").value.trim());   // vacía también vale: la quita
+S("#sSgdb").onkeydown = e => { if(e.key === "Enter") S("#sSgdbSave").click(); };
 S("#sJunk").onclick = e => { const b = e.target.closest("button[data-i]"); if(!b) return;
   junk.splice(+b.dataset.i, 1); save("archivosbasura", junk.join("|")); };
 const addJunk = () => { const v = S("#sJunkNew").value.trim().replace(/[\\/|]/g, ""); if(!v) return;
@@ -936,7 +974,7 @@ function drawSug(items){
   if(sugSel >= sug.length) sugSel = 0;
   $("#addSug").innerHTML = sug.map((s,i) => s.typed
     ? `<li class="typed ${i===sugSel?"sel":""}" data-i="${i}"><img alt=""><span class="nm">➕ Añadir «${esc(s.name)}» tal cual</span></li>`
-    : `<li class="${i===sugSel?"sel":""} ${s.passed?"dis":""}" data-i="${i}"><img src="${esc(s.img||"")}" alt=""><span class="nm">${esc(s.name)}</span>${s.passed?"<em>ya en pasados</em>":"<em>Steam</em>"}</li>`).join("");
+    : `<li class="${i===sugSel?"sel":""} ${s.passed?"dis":""}" data-i="${i}"><img src="${esc(s.img||"")}" alt=""><span class="nm">${esc(s.name)}</span>${s.passed?"<em>ya en pasados</em>":`<em>${s.store === "gog" ? "GOG" : "Steam"}</em>`}</li>`).join("");
 }
 $("#addPassed").onclick = e => { e.stopPropagation(); $("#addBox").classList.contains("show") ? closeAdd() : openAdd(); };
 $("#addBox").onclick = e => e.stopPropagation();
