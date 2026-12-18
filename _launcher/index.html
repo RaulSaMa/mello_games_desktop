@@ -188,11 +188,19 @@
   #gear:hover{opacity:1; transform:rotate(60deg)}
   #appFolder{position:fixed; right:74px; bottom:18px; z-index:20; width:44px; height:44px; padding:0; display:grid; place-items:center; font-size:19px; opacity:.55}
   #appFolder:hover{opacity:1}
-  /* Identidad: el icono de Aurora arriba a la izquierda (abre los créditos), sin título */
   .hleft{grid-column:1; justify-self:start; display:flex; align-items:center; gap:16px}
-  #brand{all:unset; width:40px; height:40px; cursor:pointer; opacity:.85; transition:opacity .2s, transform .2s}
-  #brand:hover{opacity:1; transform:translateY(-2px) rotate(-4deg)}
-  #brand svg{width:40px; height:40px; display:block; filter:drop-shadow(0 4px 16px color-mix(in srgb,var(--ok) 45%,transparent))}
+  /* Marca centrada: icono + AURORA con el degradado del tema y un brillo lento que lo recorre */
+  #brand{all:unset; grid-column:2; display:flex; align-items:center; gap:16px; cursor:pointer; transition:transform .25s}
+  #brand:hover{transform:translateY(-1px)}
+  #brand svg{width:50px; height:50px; flex:none; filter:drop-shadow(0 6px 18px color-mix(in srgb,var(--ok) 45%,transparent)); transition:transform .3s}
+  #brand:hover svg{transform:rotate(-6deg) scale(1.05)}
+  #brand .word{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; font-size:40px; font-weight:400; line-height:1;
+    letter-spacing:.36em; margin-right:-.36em; text-transform:uppercase;
+    background:linear-gradient(100deg,var(--ok) 0%,var(--ok2) 30%,#fff 45%,var(--ok2) 60%,var(--ok) 100%); background-size:250% 100%;
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 0 18px color-mix(in srgb,var(--ok) 35%,transparent)); animation:aurora 14s ease-in-out infinite alternate}
+  @keyframes aurora{from{background-position:0% 50%} to{background-position:100% 50%}}
+  @media (prefers-reduced-motion: reduce){ #brand .word{animation:none; background-position:50% 50%} }
   .opts.themes{grid-template-columns:repeat(4,1fr)}
   .opt .sw{display:block; height:30px; border-radius:8px; border:1px solid #ffffff1a; margin-bottom:4px}
   #setBg{position:fixed; inset:0; z-index:40; background:#000a; backdrop-filter:blur(6px); opacity:0; pointer-events:none; transition:opacity .25s}
@@ -278,12 +286,12 @@
 <button class="btn" id="appFolder" title="Abrir la carpeta del programa">📁</button>
 <header>
   <div class="hleft">
-  <button id="brand" title="Aurora" aria-label="Aurora: créditos"><svg><use href="#aurIco"/></svg></button>
   <div class="updwrap">
     <button class="btn" id="update"><span class="ico">⬆</span> <span class="lbl">Actualizar</span> <span class="n"></span></button>
     <div class="updpop"><b>Novedades</b><ul id="updList"></ul><small>Se descarga y el programa se reinicia solo. Tu configuración y tus juegos no se tocan.</small></div>
   </div>
   </div>
+  <button id="brand" title="Créditos" aria-label="Aurora: créditos"><svg aria-hidden="true"><use href="#aurIco"/></svg><span class="word">Aurora</span></button>
   <button class="btn" id="reload"><span class="ico">⟳</span> Recargar</button>
 </header>
 <div class="layout">
