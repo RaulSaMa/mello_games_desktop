@@ -1,7 +1,7 @@
-# Compilado (se genera con src\build.bat)
-MelloIncrementales.exe
+# El .exe SÍ se versiona: es lo que reciben los demás al actualizar (compila con src\build.bat antes de cada commit)
+MelloIncrementales.old.exe
 
-# Configuración personal (se crea sola con valores por defecto al primer arranque)
+# Configuración personal (se crea sola con valores por defecto al primer arranque y se completa al actualizar)
 MelloIncrementales.ini
 
 # Datos generados en tiempo de ejecución: solo se versiona la interfaz

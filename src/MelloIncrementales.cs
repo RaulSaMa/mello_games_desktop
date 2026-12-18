@@ -64,15 +64,35 @@ public class Config
         string path = Path.Combine(appDir, FileName);
         if (!File.Exists(path)) { File.WriteAllText(path, c.ToIni(), new UTF8Encoding(true)); return c; }
 
+        var present = new HashSet<string>();
         foreach (var raw in File.ReadAllLines(path, Encoding.UTF8)) {
             string line = raw.Trim();
             if (line.Length == 0 || line.StartsWith(";") || line.StartsWith("#") || line.StartsWith("[")) continue;
             int eq = line.IndexOf('='); if (eq < 0) continue;
             string k = line.Substring(0, eq).Trim().ToLowerInvariant(), v = line.Substring(eq + 1).Trim();
             int sc = v.IndexOf(" ;"); if (sc >= 0) v = v.Substring(0, sc).Trim(); // comentario al final de la línea
+            present.Add(k);
             c.Set(k, v);
         }
+        c.AddMissingKeys(path, present);
         return c;
+    }
+
+    // Migración: si una versión nueva trae opciones que este .ini no tiene, se añaden al final
+    // con su comentario y su valor por defecto. Lo que el usuario ya tenía no se toca nunca.
+    void AddMissingKeys(string path, HashSet<string> present)
+    {
+        var missing = IniKeys.Keys.Where(k => !present.Contains(k)).ToList();
+        if (missing.Count == 0) return;
+        var defaults = new Config().ToIni().Split(new[] { "\r\n" }, StringSplitOptions.None);
+        var add = new List<string> { "", "; ---- Opciones añadidas al actualizar (" + DateTime.Now.ToString("yyyy-MM-dd") + ") ----" };
+        foreach (var k in missing) {
+            int i = Array.FindIndex(defaults, l => l.StartsWith(IniKeys[k] + "=", StringComparison.OrdinalIgnoreCase));
+            if (i < 0) continue;
+            int start = i; while (start > 0 && defaults[start - 1].StartsWith(";") && !defaults[start - 1].StartsWith("; =")) start--;
+            for (int j = start; j <= i; j++) add.Add(defaults[j]);
+        }
+        try { File.AppendAllText(path, "\r\n" + string.Join("\r\n", add) + "\r\n", new UTF8Encoding(false)); } catch { }
     }
 
     // Nombre canónico de cada clave del .ini (la clave interna va en minúsculas).
@@ -309,6 +329,10 @@ public static class App
 
         Log("INFO", "Arranque · juegos en " + Root + " · pasados en " + PasadosPath + " · puerto " + cfg.Port);
         if (replaced != null) Log("INFO", "Cerrada la instancia anterior (" + replaced + ")");
+        // Restos de una actualización: el .exe viejo ya no está en uso
+        try { string old = Path.Combine(AppDir, "MelloIncrementales.old.exe"); if (File.Exists(old)) { File.Delete(old); Log("INFO", "Actualización completada (v" + AppVersion + ")"); } }
+        catch (Exception ex) { Warn("No pude borrar MelloIncrementales.old.exe: " + ex.Message); }
+        InitUpdater();
         LoadDb();
         // En cada arranque se reintenta buscar la imagen de los que no la tienen (y así quedan en el log)
         foreach (var g in db.Games.Values) if (g.Img == null) g.ImageTried = false;
@@ -328,6 +352,129 @@ public static class App
             var client = listener.AcceptTcpClient();
             new Thread(() => Handle(client)) { IsBackground = true }.Start();
         }
+    }
+
+    // ---------- Actualizaciones (solo si el programa está dentro de un clon de git) ----------
+    public const string AppVersion = "1.2";
+    static string GitExe;                       // null = sin git o sin .git: no hay actualizaciones
+    static readonly object UpdLock = new object();
+    static bool updBusy;
+    static string updStatus = "off";            // off | ok | available | dirty | error
+    static string[] updChanges = new string[0];
+    static string localCommit = "";
+
+    static void InitUpdater()
+    {
+        if (!Directory.Exists(Path.Combine(AppDir, ".git"))) { Log("INFO", "Sin carpeta .git: actualizaciones desactivadas"); return; }
+        foreach (var cand in new[] { "git",
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Git\cmd\git.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Git\cmd\git.exe") }) {
+            try { if (RunProc(cand, "--version", AppDir, 10000).Item1 == 0) { GitExe = cand; break; } } catch { }
+        }
+        if (GitExe == null) { Warn("Hay carpeta .git pero no encuentro git instalado: actualizaciones desactivadas"); return; }
+        localCommit = Git("rev-parse --short HEAD").Item2.Trim();
+        Log("INFO", "Actualizaciones activadas (git en " + GitExe + ", commit " + localCommit + ")");
+        new Thread(() => {
+            Thread.Sleep(5000);
+            while (true) { CheckUpdates(); Thread.Sleep(TimeSpan.FromMinutes(30)); }
+        }) { IsBackground = true }.Start();
+    }
+
+    static Tuple<int, string> RunProc(string file, string args, string dir, int timeoutMs)
+    {
+        var psi = new ProcessStartInfo(file, args) {
+            WorkingDirectory = dir, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+        };
+        psi.EnvironmentVariables["GIT_TERMINAL_PROMPT"] = "0"; // nunca pedir credenciales: si falla, falla
+        using (var p = Process.Start(psi)) {
+            var err = p.StandardError.ReadToEndAsync();
+            string output = p.StandardOutput.ReadToEnd();
+            if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch { } return Tuple.Create(-1, "tiempo agotado"); }
+            return Tuple.Create(p.ExitCode, output + err.Result);
+        }
+    }
+
+    static Tuple<int, string> Git(string args) { return RunProc(GitExe, args, AppDir, 120000); }
+
+    static void CheckUpdates()
+    {
+        if (GitExe == null || updBusy) return;
+        try {
+            var f = Git("fetch --quiet origin");
+            if (f.Item1 != 0) { SetUpd("error", null); Warn("Actualizaciones: git fetch falló: " + f.Item2.Trim()); return; }
+            string branch = Git("rev-parse --abbrev-ref HEAD").Item2.Trim();
+            var log = Git("log --format=%s HEAD..origin/" + branch);
+            var changes = log.Item2.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).ToArray();
+            if (changes.Length == 0) { SetUpd("ok", changes); return; }
+            // Cambios locales en archivos versionados: no actualizamos para no pisar nada (caso del desarrollador)
+            if (Git("status --porcelain --untracked-files=no").Item2.Trim() != "") { SetUpd("dirty", changes); return; }
+            if (updStatus != "available") Log("INFO", "Actualización disponible: " + changes.Length + " cambio(s)");
+            SetUpd("available", changes);
+        } catch (Exception ex) { SetUpd("error", null); Warn("Actualizaciones: " + ex.Message); }
+    }
+
+    static void SetUpd(string status, string[] changes) { lock (UpdLock) { updStatus = status; if (changes != null) updChanges = changes; } }
+
+    static object UpdateInfo()
+    {
+        lock (UpdLock) return new { status = updStatus, busy = updBusy, changes = updChanges.Take(15).ToArray(), count = updChanges.Length };
+    }
+
+    static string ExePath { get { return Path.Combine(AppDir, "MelloIncrementales.exe"); } }
+    static string OldExePath { get { return Path.Combine(AppDir, "MelloIncrementales.old.exe"); } }
+
+    // Paso 1: traer los cambios. El .exe va compilado en el repositorio, pero el que está en marcha
+    // no se puede sobrescribir: se renombra a .old (eso sí se puede) y git deja el nuevo en su sitio.
+    static object UpdatePull()
+    {
+        if (GitExe == null || updStatus != "available" || updBusy) return new { ok = false, error = "No hay actualización disponible" };
+        updBusy = true;
+        Log("INFO", "Actualizando: git pull");
+        try {
+            if (File.Exists(OldExePath)) File.Delete(OldExePath);
+            if (File.Exists(ExePath)) File.Move(ExePath, OldExePath);
+            // Si el .exe está versionado, se restaura el de HEAD para que el árbol quede limpio antes del pull
+            if (Git("ls-files --error-unmatch MelloIncrementales.exe").Item1 == 0) Git("checkout -- MelloIncrementales.exe");
+            var r = Git("pull --ff-only --quiet");
+            if (r.Item1 != 0) throw new Exception("git pull falló: " + r.Item2.Trim());
+        } catch (Exception ex) {
+            RestoreOldExe();
+            updBusy = false;
+            Error("Actualizar: " + ex.Message);
+            return new { ok = false, error = "No pude descargar los cambios; sigues con la versión actual (mira el log)" };
+        }
+        return new { ok = true };
+    }
+
+    static void RestoreOldExe()
+    {
+        try { if (!File.Exists(ExePath) && File.Exists(OldExePath)) File.Move(OldExePath, ExePath); } catch { }
+    }
+
+    // Paso 2: dejar listo el .exe nuevo (normalmente ya viene compilado; si no, se compila) y relanzar.
+    static object UpdateBuild()
+    {
+        if (!updBusy) return new { ok = false, error = "Primero hay que descargar" };
+        string exe = ExePath;
+        try {
+            if (!File.Exists(exe)) {
+                Log("INFO", "Actualizando: el repositorio no trae el .exe, lo compilo");
+                var r = RunProc("cmd.exe", "/c \"\"" + Path.Combine(AppDir, "src", "build.bat") + "\"\"", AppDir, 180000);
+                if (r.Item1 != 0 || !File.Exists(exe)) throw new Exception("la compilación falló: " + r.Item2.Trim());
+            }
+        } catch (Exception ex) {
+            RestoreOldExe();
+            updBusy = false;
+            Error("Actualizar: " + ex.Message);
+            return new { ok = false, error = "No pude preparar la versión nueva; sigues con la actual (mira el log)" };
+        }
+        Log("INFO", "Actualizado: lanzando la versión nueva");
+        // Tras responder, se lanza la nueva copia: ella cierra esta ventana y esta copia.
+        new Thread(() => { Thread.Sleep(600); try { Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = AppDir, UseShellExecute = true }); }
+            catch (Exception ex) { Error("Actualizar: no pude lanzar la versión nueva: " + ex.Message); updBusy = false; } }) { IsBackground = true }.Start();
+        return new { ok = true };
     }
 
     // ---------- Carpeta de juegos ----------
@@ -388,7 +535,8 @@ public static class App
             gamesFolder = Root, pasadosFile = cfg.PasadosFile, pasadosPath = PasadosPath, title = cfg.Title, onPassed = cfg.OnPassed,
             cleanFolders = cfg.CleanFolders, junkFiles = string.Join("|", cfg.JunkFiles),
             country = cfg.SteamCountry, language = cfg.SteamLanguage, browser = cfg.Browser, maximized = cfg.Maximized,
-            iniPath = Path.Combine(AppDir, Config.FileName), logsPath = Path.Combine(DataDir, "logs")
+            iniPath = Path.Combine(AppDir, Config.FileName), logsPath = Path.Combine(DataDir, "logs"),
+            version = AppVersion + (localCommit != "" ? " · " + localCommit : ""), updates = GitExe != null
         };
     }
 
@@ -544,6 +692,12 @@ public static class App
                     SendFile(stream, Path.Combine(ImgDir, file), "image/jpeg"); return;
                 }
                 object result;
+                if (path.StartsWith("/api/update")) { // git y compilar tardan: fuera del candado
+                    if (path == "/api/update/check") CheckUpdates();
+                    result = path == "/api/update/pull" ? UpdatePull() : path == "/api/update/build" ? UpdateBuild() : UpdateInfo();
+                    Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Serialize(result)));
+                    return;
+                }
                 if (path == "/api/pickfolder") { // el diálogo puede tardar: fuera del candado
                     result = PickGamesFolder();
                     Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Serialize(result)));

@@ -15,11 +15,13 @@ Lanzador de escritorio para Windows para la biblioteca de juegos pendientes. Cad
   - si el juego viene metido en una subcarpeta, lo saca de ella.
 - **Una sola ventana.** Si lo vuelves a abrir, se cierra la ventana anterior.
 - **Ajustes.** Ventana de configuración con secciones y guardado automático.
+- **Actualizaciones.** Si el programa está en un clon de este repositorio, avisa con un botón verde cuando hay cambios nuevos en GitHub y se actualiza y reinicia solo. Sin carpeta `.git` no se usa.
 - **Logs.** Cada ejecución crea un log en `_launcher\logs`. Se guardan los 5 últimos.
 
 ## Requisitos
 
 - Windows 10 u 11. Incluyen .NET Framework 4 y Microsoft Edge, así que no hace falta instalar nada más.
+- Para las actualizaciones automáticas: [Git](https://git-scm.com/download/win) y el programa instalado con `git clone`.
 
 ## Compilar
 
@@ -28,6 +30,26 @@ src\build.bat
 ```
 
 Genera `MelloIncrementales.exe` en la raíz del repositorio. Usa el compilador `csc.exe` que viene con .NET Framework.
+
+El `.exe` compilado **se sube al repositorio**: es lo que reciben los demás al actualizar, sin compilar nada. Compila antes de cada commit para que el `.exe` y el código vayan siempre a la par.
+
+## Actualizaciones
+
+1. Al arrancar y cada 30 minutos, el programa hace `git fetch`.
+2. Si `origin/main` tiene commits nuevos, aparece **⬆ Actualizar** en verde, arriba a la izquierda. Al pasar el ratón por encima muestra la lista de cambios.
+3. Al pulsarlo:
+   - Renombra el `.exe` en marcha a `MelloIncrementales.old.exe`.
+   - Hace `git pull --ff-only`.
+   - Arranca la versión nueva, que cierra la anterior con su ventana y borra el `.old`.
+4. Si algo falla, se restaura el `.exe` anterior y queda registrado en el log.
+
+Qué no se toca nunca al actualizar:
+- `MelloIncrementales.ini`: no está en el repositorio. Si una versión nueva trae opciones nuevas, se añaden al final con su valor por defecto, sin cambiar las tuyas.
+- Tus juegos, `Pasados.txt` y los datos de `_launcher`.
+
+Casos en los que no se actualiza solo:
+- Si hay archivos versionados modificados en local (por ejemplo, en el PC de quien desarrolla). En ese caso hay que usar `git` a mano.
+- **Si tienes una versión anterior a la 1.2,** que todavía no tiene el botón. Actualiza una vez a mano: cierra el programa y ejecuta `git pull` en su carpeta.
 
 ## Uso
 

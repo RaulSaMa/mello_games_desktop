@@ -129,6 +129,26 @@
   #lightbox.show{display:grid; animation:fadein .2s}
   #lightbox img{max-width:92vw; max-height:90vh; border-radius:12px; box-shadow:0 30px 80px #000}
 
+  /* ---- Actualización ---- */
+  .updwrap{grid-column:1; justify-self:start; position:relative}
+  #update{display:none; align-items:center; gap:8px; background:var(--ok); color:#04140b; border-color:transparent; animation:updglow 2.4s ease-in-out infinite}
+  #update.show{display:inline-flex; animation:arrive .4s, updglow 2.4s ease-in-out .4s infinite}
+  #update:hover{background:#7fe0b0}
+  #update .n{background:#04140b22; border-radius:99px; padding:1px 8px; font-size:12px}
+  @keyframes updglow{50%{box-shadow:0 0 0 6px #66d19e33, 0 0 24px #66d19e55}}
+  #update.working{cursor:progress; color:#04140b; animation:none;
+    background:repeating-linear-gradient(-45deg,#66d19e 0 14px,#8ee8bb 14px 28px); background-size:40px 40px; animation:stripes .8s linear infinite}
+  #update.working .ico{display:inline-block; animation:spin .9s linear infinite}
+  @keyframes stripes{to{background-position:40px 0}}
+  .updpop{position:absolute; top:calc(100% + 10px); left:0; z-index:30; width:min(420px,80vw); padding:14px 16px; border-radius:14px;
+    background:#151517f5; border:1px solid #ffffff22; box-shadow:0 20px 60px #000c; backdrop-filter:blur(20px);
+    opacity:0; transform:translateY(-6px); pointer-events:none; transition:.2s}
+  .updwrap:hover .updpop{opacity:1; transform:none}
+  #update.working + .updpop{display:none}
+  .updpop b{display:block; font-size:13px; margin-bottom:8px; color:var(--ok)}
+  .updpop ul{margin:0; padding-left:18px; font-size:13px; color:#d1d1d6; line-height:1.55}
+  .updpop small{display:block; margin-top:8px; color:var(--muted); font-size:12px}
+
   /* ---- Ajustes ---- */
   #gear{position:fixed; right:22px; bottom:18px; z-index:20; width:44px; height:44px; padding:0; display:grid; place-items:center; font-size:21px; opacity:.55}
   #gear:hover{opacity:1; transform:rotate(60deg)}
@@ -202,6 +222,10 @@
 <div class="bg"><i></i><i></i><i></i><canvas id="stars"></canvas></div>
 <button class="btn" id="gear" title="Ajustes">⚙</button>
 <header>
+  <div class="updwrap">
+    <button class="btn" id="update"><span class="ico">⬆</span> <span class="lbl">Actualizar</span> <span class="n"></span></button>
+    <div class="updpop"><b>Novedades</b><ul id="updList"></ul><small>Se descarga y el programa se reinicia solo. Tu configuración y tus juegos no se tocan.</small></div>
+  </div>
   <h1>MelloIncrementales</h1>
   <button class="btn" id="reload"><span class="ico">⟳</span> Recargar</button>
 </header>
@@ -324,7 +348,8 @@
       <div class="app" id="cApp">MelloIncrementales</div>
       <small>Un lanzador para ordenar la pila de incrementales pendientes, uno a uno, hasta el último número.</small>
       <button class="btn" data-open="github">GitHub ↗</button>
-      <small>Diseño y código: MelloDream · Versión 1.1<br>Portadas e información de los juegos vía Steam, © de sus respectivos propietarios. Sin afiliación con Valve.</small>
+      <button class="btn" id="sCheckUpd" hidden>🔄 Buscar actualizaciones</button>
+      <small>Diseño y código: MelloDream · Versión <span id="cVer">…</span><br>Portadas e información de los juegos vía Steam, © de sus respectivos propietarios. Sin afiliación con Valve.</small>
     </div>
   </div>
 </section>
@@ -613,6 +638,7 @@ function fillSettings(s){
   S('.tgl[data-k="limpiarcarpetas"]').classList.toggle("on", s.cleanFolders);
   S('.tgl[data-k="maximizada"]').classList.toggle("on", s.maximized);
   junk = s.junkFiles.split("|").filter(Boolean); drawJunk();
+  S("#cVer").textContent = s.version; S("#sCheckUpd").hidden = !s.updates;
 }
 function drawJunk(){
   S("#sJunk").innerHTML = junk.map((j,i) => `<span>${esc(j)}<button data-i="${i}" title="Quitar">✕</button></span>`).join("")
@@ -659,6 +685,41 @@ const addJunk = () => { const v = S("#sJunkNew").value.trim().replace(/[\\/|]/g,
   S("#sJunkNew").value = ""; save("archivosbasura", junk.join("|")); };
 S("#sJunkAdd").onclick = addJunk;
 S("#sJunkNew").onkeydown = e => { if(e.key === "Enter") addJunk(); };
+
+// ---------- Actualización (solo aparece si el programa está en un clon de git y hay commits nuevos) ----------
+let updating = false;
+function showUpdate(u){
+  const b = $("#update"); if(updating) return;
+  const on = u && u.status === "available" && !u.busy;
+  b.classList.toggle("show", !!on);
+  if(!on) return;
+  b.querySelector(".n").textContent = u.count;
+  b.title = "";
+  $("#updList").innerHTML = u.changes.map(c => `<li>${esc(c)}</li>`).join("") + (u.count > u.changes.length ? `<li>… y ${u.count - u.changes.length} más</li>` : "");
+}
+const checkUpdate = () => api("/api/update").then(showUpdate).catch(() => {});
+setTimeout(checkUpdate, 7000); setInterval(checkUpdate, 60000);
+
+$("#update").onclick = async () => {
+  if(updating) return;
+  const b = $("#update"), lbl = b.querySelector(".lbl"), n = b.querySelector(".n");
+  updating = true; b.classList.add("working"); n.textContent = ""; b.querySelector(".ico").textContent = "⟳";
+  const fail = msg => { toast(msg, true); updating = false; b.classList.remove("working"); b.querySelector(".ico").textContent = "⬆"; lbl.textContent = "Actualizar"; checkUpdate(); };
+  try{
+    lbl.textContent = "Descargando…";
+    let r = await api("/api/update/pull"); if(!r.ok) return fail(r.error);
+    lbl.textContent = "Instalando…";
+    r = await api("/api/update/build"); if(!r.ok) return fail(r.error);
+    lbl.textContent = "Reiniciando…";   // la versión nueva cierra esta ventana y abre la suya
+  } catch { fail("Se perdió la conexión durante la actualización"); }
+};
+S("#sCheckUpd").onclick = async () => {
+  const b = S("#sCheckUpd"); b.disabled = true;
+  const u = await api("/api/update/check").catch(() => null); b.disabled = false;
+  showUpdate(u);
+  toast(!u || u.status === "error" ? "No pude consultar GitHub" : u.status === "available" ? `⬆ ${u.count} cambio${u.count>1?"s":""} disponible${u.count>1?"s":""}`
+      : u.status === "dirty" ? "Hay cambios nuevos, pero tienes archivos modificados: actualiza con git a mano" : "✓ Estás al día", u?.status === "error");
+};
 
 // Carpeta de juegos: el diálogo lo abre el programa (Windows), se guarda en el .ini y se recarga
 S("#sPick").onclick = async () => {
