@@ -152,6 +152,8 @@
   /* ---- Ajustes ---- */
   #gear{position:fixed; right:22px; bottom:18px; z-index:20; width:44px; height:44px; padding:0; display:grid; place-items:center; font-size:21px; opacity:.55}
   #gear:hover{opacity:1; transform:rotate(60deg)}
+  #appFolder{position:fixed; right:74px; bottom:18px; z-index:20; width:44px; height:44px; padding:0; display:grid; place-items:center; font-size:19px; opacity:.55}
+  #appFolder:hover{opacity:1}
   #setBg{position:fixed; inset:0; z-index:40; background:#000a; backdrop-filter:blur(6px); opacity:0; pointer-events:none; transition:opacity .25s}
   #settings{position:fixed; left:50%; top:50%; z-index:41; width:min(860px,94vw); height:min(580px,90vh); transform:translate(-50%,-48%) scale(.97);
     opacity:0; pointer-events:none; transition:opacity .25s, transform .3s cubic-bezier(.2,.8,.2,1);
@@ -221,6 +223,7 @@
 <body>
 <div class="bg"><i></i><i></i><i></i><canvas id="stars"></canvas></div>
 <button class="btn" id="gear" title="Ajustes">⚙</button>
+<button class="btn" id="appFolder" title="Abrir la carpeta del programa">📁</button>
 <header>
   <div class="updwrap">
     <button class="btn" id="update"><span class="ico">⬆</span> <span class="lbl">Actualizar</span> <span class="n"></span></button>
@@ -668,6 +671,7 @@ async function save(key, value){
 }
 
 $("#gear").onclick = () => openSettings();
+$("#appFolder").onclick = () => api("/api/open", {what: "programa"});
 $("#setBg").onclick = closeSettings;
 $("#setClose").onclick = closeSettings;
 SA(".set-nav button").forEach(b => b.onclick = () => showPage(b.dataset.p));

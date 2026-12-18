@@ -574,7 +574,8 @@ public static class App
 
     static void OpenPath(string what)
     {
-        string p = what == "ini" ? Path.Combine(AppDir, Config.FileName) : what == "logs" ? Path.Combine(DataDir, "logs") : what == "juegos" ? Root : null;
+        string p = what == "ini" ? Path.Combine(AppDir, Config.FileName) : what == "logs" ? Path.Combine(DataDir, "logs")
+                 : what == "juegos" ? Root : what == "programa" ? AppDir : null;
         if (what == "github") { Process.Start("https://github.com/RaulSaMa/mello_games_desktop"); return; }
         if (p == null) return;
         if (what == "ini") Process.Start("notepad.exe", "\"" + p + "\"");
