@@ -1,0 +1,9 @@
+# Compilado (se genera con src\build.bat)
+MelloIncrementales.exe
+
+# Configuración personal (se crea sola con valores por defecto al primer arranque)
+MelloIncrementales.ini
+
+# Datos generados en tiempo de ejecución: solo se versiona la interfaz
+_launcher/*
+!_launcher/index.html

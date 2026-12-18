@@ -1,0 +1,960 @@
+// MelloIncrementales: lanzador local de juegos pendientes.
+// Servidor HTTP mínimo en 127.0.0.1 que sirve la interfaz (_launcher\index.html)
+// y abre una ventana de Edge en modo aplicación. Se cierra solo al cerrar la ventana.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+public class GameEntry
+{
+    public string Title { get; set; }
+    public string Exe { get; set; }      // relativo a la carpeta del juego
+    public string AppId { get; set; }
+    public string Img { get; set; }      // nombre de archivo en _launcher\img
+    public bool ImageTried { get; set; }
+    public string LastPlayed { get; set; } // ISO 8601, al lanzar desde la app
+}
+
+public class PassedEntry
+{
+    public string AppId { get; set; }
+    public string Img { get; set; }
+    public bool ImageTried { get; set; }
+}
+
+public class Db
+{
+    public Dictionary<string, GameEntry> Games { get; set; }
+    public Dictionary<string, PassedEntry> Passed { get; set; } // clave: título normalizado
+}
+
+// Configuración leída de MelloIncrementales.ini (junto al .exe). Si no existe se crea con estos valores.
+public class Config
+{
+    public string Title = "MelloIncrementales";
+    public string GamesFolder = "";            // vacío = carpeta del programa
+    public string PasadosFile = "Pasados.txt"; // relativo a GamesFolder o ruta completa
+    public int Port = 47821;
+    public string OnPassed = "papelera";       // papelera | borrar | mantener
+    public bool CleanFolders = true;
+    // Quita "_b1234_ElEnemigos" y cualquier " - Web.NET/.com/..." del final (sin distinguir mayúsculas)
+    public string FolderSuffix = @"(_b\d+_[A-Za-z]+|\s*-\s*[\w-]+\.(net|com|org|io|to|cc|me|ws))$";
+    public string[] JunkFiles = {
+        "*.url", "_LEEME.txt", "elenemigos.png", "Read Me.txt", "Read-Me-Instructions.txt"
+    };
+    public string SteamCountry = "es";
+    public string SteamLanguage = "spanish";
+    public string Browser = "edge";            // edge | predeterminado
+    public bool Maximized = true;
+
+    public const string FileName = "MelloIncrementales.ini";
+
+    public static Config Load(string appDir)
+    {
+        var c = new Config();
+        string path = Path.Combine(appDir, FileName);
+        if (!File.Exists(path)) { File.WriteAllText(path, c.ToIni(), new UTF8Encoding(true)); return c; }
+
+        foreach (var raw in File.ReadAllLines(path, Encoding.UTF8)) {
+            string line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith(";") || line.StartsWith("#") || line.StartsWith("[")) continue;
+            int eq = line.IndexOf('='); if (eq < 0) continue;
+            string k = line.Substring(0, eq).Trim().ToLowerInvariant(), v = line.Substring(eq + 1).Trim();
+            int sc = v.IndexOf(" ;"); if (sc >= 0) v = v.Substring(0, sc).Trim(); // comentario al final de la línea
+            switch (k) {
+                case "titulo": if (v != "") c.Title = v; break;
+                case "carpetajuegos": c.GamesFolder = v; break;
+                case "archivopasados": if (v != "") c.PasadosFile = v; break;
+                case "puerto": int p; if (int.TryParse(v, out p) && p > 1024 && p < 65536) c.Port = p; break;
+                case "almarcarpasado": v = v.ToLowerInvariant(); if (v == "papelera" || v == "borrar" || v == "mantener") c.OnPassed = v; break;
+                case "limpiarcarpetas": c.CleanFolders = Yes(v); break;
+                case "sufijocarpeta": c.FolderSuffix = v; break;
+                case "archivosbasura": c.JunkFiles = v.Split('|').Select(s => s.Trim()).Where(s => s != "").ToArray(); break;
+                case "pais": if (v != "") c.SteamCountry = v; break;
+                case "idioma": if (v != "") c.SteamLanguage = v; break;
+                case "navegador": c.Browser = v.ToLowerInvariant(); break;
+                case "maximizada": c.Maximized = Yes(v); break;
+            }
+        }
+        return c;
+    }
+
+    // Cambia (o añade) una clave del .ini respetando el resto del archivo y sus comentarios.
+    public void SetIniValue(string appDir, string key, string value)
+    {
+        string path = Path.Combine(appDir, FileName);
+        var lines = File.Exists(path) ? File.ReadAllLines(path, Encoding.UTF8).ToList() : ToIni().Split(new[] { "\r\n" }, StringSplitOptions.None).ToList();
+        int i = lines.FindIndex(l => Regex.IsMatch(l, @"^\s*" + Regex.Escape(key) + @"\s*=", RegexOptions.IgnoreCase));
+        if (i >= 0) lines[i] = key + "=" + value;
+        else {
+            int g = lines.FindIndex(l => l.Trim().Equals("[General]", StringComparison.OrdinalIgnoreCase));
+            lines.Insert(g >= 0 ? g + 1 : lines.Count, key + "=" + value);
+        }
+        File.WriteAllText(path, string.Join("\r\n", lines), new UTF8Encoding(true));
+    }
+
+    static bool Yes(string v) { v = v.ToLowerInvariant(); return v == "si" || v == "sí" || v == "true" || v == "1"; }
+    static string YesNo(bool b) { return b ? "si" : "no"; }
+
+    string ToIni()
+    {
+        return string.Join("\r\n", new[] {
+            "; ================================================================",
+            ";  Configuración de MelloIncrementales",
+            ";  Edítalo con el Bloc de notas y vuelve a abrir el programa.",
+            ";  Las líneas que empiezan por ; son comentarios.",
+            "; ================================================================",
+            "",
+            "[General]",
+            "; Nombre que aparece arriba en la ventana.",
+            "Titulo=" + Title,
+            "; Carpeta donde están las carpetas de los juegos.",
+            "; Vacío = la misma carpeta donde está MelloIncrementales.exe",
+            "; Ejemplo: CarpetaJuegos=D:\\Juegos\\Pendientes",
+            "; También se puede elegir desde el botón 📁 de abajo a la derecha en la app.",
+            "CarpetaJuegos=" + GamesFolder,
+            "; Lista de juegos pasados (un título por línea).",
+            "; Si no es una ruta completa, se busca dentro de CarpetaJuegos.",
+            "ArchivoPasados=" + PasadosFile,
+            "; Puerto interno del programa. Solo cámbialo si da problemas.",
+            "Puerto=" + Port,
+            "",
+            "[Pasados]",
+            "; Qué hacer con la carpeta del juego al marcarlo como pasado:",
+            ";   papelera = enviarla a la papelera de reciclaje (recuperable)",
+            ";   borrar   = borrarla definitivamente",
+            ";   mantener = dejarla donde está (solo se oculta)",
+            "AlMarcarPasado=" + OnPassed,
+            "",
+            "[Limpieza]",
+            "; si = al encontrar juegos nuevos, limpiar el nombre de la carpeta",
+            ";      y borrar los archivos de publicidad de la lista de abajo.",
+            "LimpiarCarpetas=" + YesNo(CleanFolders),
+            ";      También saca el juego si viene metido en una subcarpeta sola.",
+            "; Texto a quitar del final del nombre de la carpeta (expresión regular).",
+            "; Por defecto quita \"_b1234_ElEnemigos\" y cosas como \" - SteamGG.NET\".",
+            "SufijoCarpeta=" + FolderSuffix,
+            "; Archivos a borrar dentro de cada juego, separados por |  (admite * , ej. *.url)",
+            "ArchivosBasura=" + string.Join("|", JunkFiles),
+            "",
+            "[Steam]",
+            "; País (precios) e idioma (descripciones) de la información de Steam.",
+            "Pais=" + SteamCountry,
+            "Idioma=" + SteamLanguage,
+            "",
+            "[Ventana]",
+            "; edge = ventana propia sin barras | predeterminado = navegador por defecto",
+            "Navegador=" + Browser,
+            "Maximizada=" + YesNo(Maximized),
+            ""
+        });
+    }
+}
+
+// Selector de carpetas moderno de Windows (IFileOpenDialog con FOS_PICKFOLDERS), siempre encima.
+public static class FolderPicker
+{
+    [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")] class FileOpenDialogCom { }
+
+    [ComImport, Guid("42f85136-db7e-439c-85f1-e4075d135fc8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IFileDialog
+    {
+        [PreserveSig] int Show(IntPtr parent);
+        void SetFileTypes(uint cFileTypes, IntPtr rgFilterSpec);
+        void SetFileTypeIndex(uint iFileType);
+        void GetFileTypeIndex(out uint piFileType);
+        void Advise(IntPtr pfde, out uint pdwCookie);
+        void Unadvise(uint dwCookie);
+        void SetOptions(uint fos);
+        void GetOptions(out uint pfos);
+        void SetDefaultFolder(IShellItem psi);
+        void SetFolder(IShellItem psi);
+        void GetFolder(out IShellItem ppsi);
+        void GetCurrentSelection(out IShellItem ppsi);
+        void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+        void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string pszName);
+        void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
+        void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszText);
+        void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
+        void GetResult(out IShellItem ppsi);
+    }
+
+    [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellItem
+    {
+        void BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
+        void GetParent(out IShellItem ppsi);
+        void GetDisplayName(uint sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string ppszName);
+        void GetAttributes(uint sfgaoMask, out uint psfgaoAttribs);
+        void Compare(IShellItem psi, uint hint, out int piOrder);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+    static extern void SHCreateItemFromParsingName(string path, IntPtr pbc, [MarshalAs(UnmanagedType.LPStruct)] Guid riid, out IShellItem item);
+
+    const uint FOS_PICKFOLDERS = 0x20, FOS_FORCEFILESYSTEM = 0x40, FOS_PATHMUSTEXIST = 0x800;
+    const uint SIGDN_FILESYSPATH = 0x80058000;
+
+    // Devuelve la carpeta elegida o null si se cancela. Se ejecuta en un hilo STA propio.
+    public static string Pick(string title, string startFolder)
+    {
+        string result = null;
+        var t = new Thread(() => {
+            using (var owner = new System.Windows.Forms.Form {
+                TopMost = true, ShowInTaskbar = false, FormBorderStyle = System.Windows.Forms.FormBorderStyle.None,
+                StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen, Size = new System.Drawing.Size(1, 1), Opacity = 0 }) {
+                owner.Show(); owner.Activate();
+                try {
+                    var dlg = (IFileDialog)new FileOpenDialogCom();
+                    dlg.SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+                    dlg.SetTitle(title);
+                    dlg.SetOkButtonLabel("Usar esta carpeta");
+                    if (!string.IsNullOrEmpty(startFolder) && Directory.Exists(startFolder)) {
+                        IShellItem start; SHCreateItemFromParsingName(startFolder, IntPtr.Zero, typeof(IShellItem).GUID, out start);
+                        dlg.SetFolder(start);
+                    }
+                    if (dlg.Show(owner.Handle) == 0) {
+                        IShellItem item; dlg.GetResult(out item);
+                        item.GetDisplayName(SIGDN_FILESYSPATH, out result);
+                    }
+                } catch {
+                    // Respaldo: el selector clásico
+                    using (var fb = new System.Windows.Forms.FolderBrowserDialog { Description = title, SelectedPath = startFolder ?? "" })
+                        if (fb.ShowDialog(owner) == System.Windows.Forms.DialogResult.OK) result = fb.SelectedPath;
+                }
+            }
+        });
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start(); t.Join();
+        return result;
+    }
+}
+
+public static class App
+{
+    static Config cfg;
+    static string AppDir, Root, DataDir, ImgDir, DbPath, PasadosPath;
+    static Db db;
+    static readonly object Lock = new object();
+    static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+    static DateTime lastPing = DateTime.Now;
+    static readonly string[] ExeBlacklist = {
+        "unitycrashhandler", "crashpad", "crashreport", "setup", "redist", "dxweb", "physx",
+        "prereq", "unins", "dotnet", "vcredist", "steamclient_loader", "notification_helper"
+    };
+    static readonly string[] DirBlacklist = {
+        "redist", "_commonredist", "commonredist", "directx", "monobleedingedge", "d3d12",
+        "fix repair", "steam_settings", "licenses", "locales", "engine"
+    };
+
+    [STAThread]
+    public static void Main()
+    {
+        AppDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+        try { cfg = Config.Load(AppDir); }
+        catch (Exception ex) { Fatal("No pude leer " + Config.FileName + ":\n" + ex.Message); return; }
+
+        SetRoot(cfg.GamesFolder);
+        if (!Directory.Exists(Root)) {
+            var answer = System.Windows.Forms.MessageBox.Show(
+                "La carpeta de juegos no existe:\n" + Root + "\n\n¿Quieres elegir otra?",
+                "MelloIncrementales", System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Warning);
+            string picked = answer == System.Windows.Forms.DialogResult.Yes ? FolderPicker.Pick("Elige la carpeta de tus juegos", null) : null;
+            string why = picked == null ? null : CheckGamesFolder(picked);
+            if (picked == null || why != null) { if (why != null) Fatal(why); return; }
+            SaveGamesFolder(picked);
+        }
+        DataDir = Path.Combine(AppDir, "_launcher");
+        ImgDir = Path.Combine(DataDir, "img");
+        DbPath = Path.Combine(DataDir, "games.json");
+        Directory.CreateDirectory(ImgDir);
+        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+
+        // Si ya hay una instancia abierta, le pedimos que cierre su ventana y salga, y ocupamos su sitio.
+        TcpListener listener = TryListen();
+        string replaced = null;
+        if (listener == null) {
+            replaced = ReplaceOldInstance();
+            listener = TryListen();
+            if (listener == null) { Fatal("Hay otra copia de MelloIncrementales abierta que no se deja cerrar\n(o el puerto " + cfg.Port + " lo usa otro programa)."); return; }
+        }
+
+        InitLog();
+
+        Log("INFO", "Arranque · juegos en " + Root + " · pasados en " + PasadosPath + " · puerto " + cfg.Port);
+        if (replaced != null) Log("INFO", "Cerrada la instancia anterior (" + replaced + ")");
+        LoadDb();
+        // En cada arranque se reintenta buscar la imagen de los que no la tienen (y así quedan en el log)
+        foreach (var g in db.Games.Values) if (g.Img == null) g.ImageTried = false;
+        foreach (var p in db.Passed.Values) if (p.Img == null) p.ImageTried = false;
+        lock (Lock) { Scan(); }
+        OpenWindow();
+
+        // Vigilante: si la ventana deja de dar señales, salimos.
+        new Thread(() => {
+            while (true) {
+                Thread.Sleep(5000);
+                if ((DateTime.Now - lastPing).TotalSeconds > 150) Environment.Exit(0);
+            }
+        }) { IsBackground = true }.Start();
+
+        while (true) {
+            var client = listener.AcceptTcpClient();
+            new Thread(() => Handle(client)) { IsBackground = true }.Start();
+        }
+    }
+
+    // ---------- Carpeta de juegos ----------
+    static void SetRoot(string folder)
+    {
+        Root = string.IsNullOrWhiteSpace(folder) ? AppDir : Path.GetFullPath(Path.Combine(AppDir, folder)).TrimEnd('\\');
+        if (Root.EndsWith(":")) Root += "\\";
+        PasadosPath = Path.IsPathRooted(cfg.PasadosFile) ? cfg.PasadosFile : Path.Combine(Root, cfg.PasadosFile);
+    }
+
+    // La limpieza renombra carpetas y borra archivos: no la dejamos actuar sobre carpetas del sistema.
+    static string CheckGamesFolder(string dir)
+    {
+        if (!Directory.Exists(dir)) return "La carpeta no existe:\n" + dir;
+        string full = Path.GetFullPath(dir).TrimEnd('\\');
+        Func<Environment.SpecialFolder, string> sf = f => (Environment.GetFolderPath(f) ?? "").TrimEnd('\\');
+        var forbidden = new[] {
+            sf(Environment.SpecialFolder.Windows), sf(Environment.SpecialFolder.ProgramFiles), sf(Environment.SpecialFolder.ProgramFilesX86),
+            sf(Environment.SpecialFolder.UserProfile), sf(Environment.SpecialFolder.MyDocuments), sf(Environment.SpecialFolder.Desktop),
+            Path.GetDirectoryName(sf(Environment.SpecialFolder.UserProfile)) ?? "", AppDir
+        };
+        if (Path.GetPathRoot(full).TrimEnd('\\') == full || forbidden.Any(f => f != "" && string.Equals(f, full, StringComparison.OrdinalIgnoreCase)))
+            return "Esa carpeta no puede ser la de juegos:\n" + full + "\n\nElige una carpeta dedicada solo a los juegos (por ejemplo D:\\Juegos\\Pendientes).";
+        return null;
+    }
+
+    static void SaveGamesFolder(string dir)
+    {
+        cfg.GamesFolder = dir;
+        cfg.SetIniValue(AppDir, "CarpetaJuegos", dir);
+        SetRoot(dir);
+        exeNamesCache.Clear();
+    }
+
+    static object PickGamesFolder()
+    {
+        string picked = FolderPicker.Pick("Elige la carpeta de tus juegos", Root);
+        if (picked == null) return new { cancelled = true };
+        string why = CheckGamesFolder(picked);
+        if (why != null) { Warn("Carpeta de juegos rechazada: " + picked); return new { error = why.Replace("\n", " ") }; }
+        lock (Lock) {
+            SaveGamesFolder(picked);
+            Log("INFO", "Carpeta de juegos cambiada a " + Root);
+            Scan();
+            return new { gamesFolder = Root, state = State() };
+        }
+    }
+
+    static TcpListener TryListen()
+    {
+        try { var l = new TcpListener(IPAddress.Loopback, cfg.Port); l.Start(); return l; }
+        catch { return null; }
+    }
+
+    // Pide a la instancia anterior que se cierre; si no responde en unos segundos, se fuerza.
+    static string ReplaceOldInstance()
+    {
+        string how = "pedido amable";
+        try {
+            var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + cfg.Port + "/api/quit");
+            req.Timeout = 3000;
+            using (req.GetResponse()) { }
+        } catch { how = "no respondía"; }
+
+        for (int i = 0; i < 30; i++) { // hasta ~6 s
+            Thread.Sleep(200);
+            var probe = TryListen(); if (probe != null) { probe.Stop(); return how; }
+        }
+        // A la fuerza: otras copias del programa y su ventana de Edge (solo la de nuestro perfil)
+        int me = Process.GetCurrentProcess().Id;
+        foreach (var p in Process.GetProcessesByName(Process.GetCurrentProcess().ProcessName))
+            using (p) if (p.Id != me) try { p.Kill(); p.WaitForExit(3000); } catch { }
+        CloseEdgeWindow(true);
+        Thread.Sleep(500);
+        return "forzado";
+    }
+
+    // Perfil de Edge propio: así la ventana es un proceso aparte que podemos cerrar sin tocar tu Edge normal.
+    static string EdgeProfile { get { return Path.Combine(DataDir, "edge-perfil"); } }
+
+    static void CloseEdgeWindow(bool force)
+    {
+        try {
+            string marker = EdgeProfile.ToLowerInvariant();
+            using (var s = new System.Management.ManagementObjectSearcher(
+                "SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = 'msedge.exe'"))
+            foreach (System.Management.ManagementObject mo in s.Get()) {
+                string cmd = (mo["CommandLine"] as string ?? "").ToLowerInvariant();
+                if (!cmd.Contains(marker) || cmd.Contains("--type=")) continue; // solo el proceso principal de nuestro perfil
+                try {
+                    using (var p = Process.GetProcessById(Convert.ToInt32(mo["ProcessId"]))) {
+                        if (!force && p.CloseMainWindow() && p.WaitForExit(4000)) continue;
+                        p.Kill();
+                    }
+                } catch { }
+            }
+        } catch (Exception ex) { Warn("No pude cerrar la ventana anterior de Edge: " + ex.Message); }
+    }
+
+    static void OpenWindow()
+    {
+        string url = "http://127.0.0.1:" + cfg.Port + "/";
+        if (cfg.Browser == "edge") {
+            try {
+                Process.Start(new ProcessStartInfo("msedge",
+                    "--app=" + url + " --user-data-dir=\"" + EdgeProfile + "\" --no-first-run --no-default-browser-check --hide-crash-restore-bubble" +
+                    (cfg.Maximized ? " --start-maximized" : " --window-size=1500,950")) { UseShellExecute = true });
+                return;
+            } catch (Exception ex) { Warn("No pude abrir Edge (" + ex.Message + "), uso el navegador predeterminado"); }
+        }
+        try { Process.Start(url); } catch (Exception ex) { Error("No pude abrir el navegador: " + ex.Message); }
+    }
+
+    // ---------- Log: _launcher\logs\MelloIncrementales_<fecha>.log, uno por ejecución, se guardan 5 ----------
+    static readonly object LogLock = new object();
+    static string LogPath;
+    const int LogsToKeep = 5;
+
+    static void InitLog()
+    {
+        try {
+            string dir = Path.Combine(AppDir, "_launcher", "logs");
+            Directory.CreateDirectory(dir);
+            LogPath = Path.Combine(dir, "MelloIncrementales_" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".log");
+            foreach (var old in new DirectoryInfo(dir).GetFiles("MelloIncrementales_*.log")
+                         .OrderByDescending(f => f.Name).Skip(LogsToKeep - 1))
+                try { old.Delete(); } catch { }
+        } catch { }
+    }
+
+    static void Log(string level, string msg)
+    {
+        if (LogPath == null) return;
+        try {
+            lock (LogLock) {
+                File.AppendAllText(LogPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " [" + level + "] " + msg + "\r\n", new UTF8Encoding(true)); // BOM: acentos bien en cualquier editor
+            }
+        } catch { }
+    }
+    static void Error(string msg) { Log("ERROR", msg); }
+    static void Warn(string msg) { Log("AVISO", msg); }
+
+    static void Fatal(string msg)
+    {
+        Log("FATAL", msg.Replace("\n", " "));
+        System.Windows.Forms.MessageBox.Show(msg, "MelloIncrementales", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
+    }
+
+    // ---------- HTTP ----------
+    static void Handle(TcpClient client)
+    {
+        using (client)
+        using (var stream = client.GetStream()) {
+            try {
+                var reader = new StreamReader(stream, Encoding.ASCII);
+                string requestLine = reader.ReadLine();
+                if (string.IsNullOrEmpty(requestLine)) return;
+                string line;
+                while (!string.IsNullOrEmpty(line = reader.ReadLine())) { }
+
+                var parts = requestLine.Split(' ');
+                string method = parts[0], target = parts.Length > 1 ? parts[1] : "/";
+                string path = target, query = "";
+                int q = target.IndexOf('?');
+                if (q >= 0) { path = target.Substring(0, q); query = target.Substring(q + 1); }
+                var args = ParseQuery(query);
+                lastPing = DateTime.Now;
+
+                if (path == "/" || path == "/index.html") { SendFile(stream, Path.Combine(DataDir, "index.html"), "text/html; charset=utf-8"); return; }
+                if (path.StartsWith("/img/")) {
+                    string file = Path.GetFileName(Uri.UnescapeDataString(path.Substring(5)));
+                    SendFile(stream, Path.Combine(ImgDir, file), "image/jpeg"); return;
+                }
+                object result;
+                if (path == "/api/pickfolder") { // el diálogo puede tardar: fuera del candado
+                    result = PickGamesFolder();
+                    Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Serialize(result)));
+                    return;
+                }
+                if (path == "/api/info") { // red fuera del candado para no bloquear la interfaz
+                    string appId; lock (Lock) { appId = AppIdFor(Arg(args, "id"), Arg(args, "passed") == "1"); }
+                    result = Info(appId);
+                    Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Serialize(result)));
+                    return;
+                }
+                lock (Lock) {
+                    switch (path) {
+                        case "/api/playing": result = new { playing = Playing() }; break;
+                        case "/api/folder": result = OpenFolder(Arg(args, "id")); break;
+                        case "/api/steam": result = OpenSteam(AppIdFor(Arg(args, "id"), Arg(args, "passed") == "1")); break;
+                        case "/api/state": result = State(); break;
+                        case "/api/config": result = new { title = cfg.Title, onPassed = cfg.OnPassed, gamesFolder = Root }; break;
+                        case "/api/ping": result = new { ok = true }; break;
+                        case "/api/quit":
+                            Log("INFO", "Se ha abierto otra copia del programa: cierro esta");
+                            Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"));
+                            new Thread(() => { CloseEdgeWindow(false); Environment.Exit(0); }).Start();
+                            return;
+                        case "/api/log": Log(Arg(args, "level") == "error" ? "ERROR-WEB" : "AVISO-WEB", Arg(args, "msg")); result = new { ok = true }; break;
+                        case "/api/reload": Scan(); result = State(); break;
+                        case "/api/launch": result = Launch(Arg(args, "id")); break;
+                        case "/api/done": result = MarkDone(Arg(args, "id")); break;
+                        case "/api/image": result = FetchImage(Arg(args, "id"), Arg(args, "passed") == "1", Arg(args, "force") == "1"); break;
+                        default: Send(stream, 404, "text/plain", Encoding.UTF8.GetBytes("404")); return;
+                    }
+                }
+                Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Serialize(result)));
+            }
+            catch (Exception ex) {
+                Error("Petición fallida: " + ex.GetType().Name + ": " + ex.Message + " | " + (ex.StackTrace ?? "").Trim().Split('\n').FirstOrDefault());
+                try { Send(stream, 500, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Serialize(new { error = ex.Message }))); } catch { }
+            }
+        }
+    }
+
+    static string Arg(Dictionary<string, string> a, string k) { string v; return a.TryGetValue(k, out v) ? v : ""; }
+
+    static Dictionary<string, string> ParseQuery(string q)
+    {
+        var d = new Dictionary<string, string>();
+        foreach (var kv in q.Split(new[] { '&' }, StringSplitOptions.RemoveEmptyEntries)) {
+            int i = kv.IndexOf('=');
+            string k = i < 0 ? kv : kv.Substring(0, i), v = i < 0 ? "" : kv.Substring(i + 1);
+            d[Uri.UnescapeDataString(k.Replace('+', ' '))] = Uri.UnescapeDataString(v.Replace('+', ' '));
+        }
+        return d;
+    }
+
+    static void SendFile(Stream s, string file, string type)
+    {
+        if (!File.Exists(file)) { Send(s, 404, "text/plain", Encoding.UTF8.GetBytes("404")); return; }
+        Send(s, 200, type, File.ReadAllBytes(file));
+    }
+
+    static void Send(Stream s, int code, string type, byte[] body)
+    {
+        string head = "HTTP/1.1 " + code + (code == 200 ? " OK" : " Error") + "\r\nContent-Type: " + type +
+                      "\r\nContent-Length: " + body.Length + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+        var h = Encoding.ASCII.GetBytes(head);
+        s.Write(h, 0, h.Length); s.Write(body, 0, body.Length); s.Flush();
+    }
+
+    // ---------- Datos ----------
+    static void LoadDb()
+    {
+        db = new Db { Games = new Dictionary<string, GameEntry>(), Passed = new Dictionary<string, PassedEntry>() };
+        if (File.Exists(DbPath)) {
+            try { db = Json.Deserialize<Db>(File.ReadAllText(DbPath, Encoding.UTF8)) ?? new Db(); } catch { db = new Db(); }
+        }
+        if (db.Games == null) db.Games = new Dictionary<string, GameEntry>();
+        if (db.Passed == null) db.Passed = new Dictionary<string, PassedEntry>();
+    }
+
+    static void SaveDb()
+    {
+        string json = Json.Serialize(db);
+        File.WriteAllText(DbPath, PrettyJson(json), new UTF8Encoding(false));
+    }
+
+    static List<string> ReadPasados()
+    {
+        if (!File.Exists(PasadosPath)) return new List<string>();
+        return File.ReadAllLines(PasadosPath, Encoding.UTF8).Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+    }
+
+    static string Norm(string s) { return Regex.Replace((s ?? "").ToLowerInvariant(), "[^a-z0-9]", ""); }
+
+    static bool IsPassed(string folder, GameEntry g, HashSet<string> pasados)
+    {
+        return pasados.Contains(Norm(folder)) || pasados.Contains(Norm(g.Title));
+    }
+
+    // ---------- Escaneo ----------
+    static void Scan()
+    {
+        foreach (var dir in Directory.GetDirectories(Root)) {
+            string name = Path.GetFileName(dir);
+            if (name.StartsWith("_") || name.StartsWith(".")) continue;
+
+            string clean = name;
+            if (cfg.CleanFolders) {
+                Flatten(dir, name);
+                foreach (var junk in cfg.JunkFiles) {
+                    try {
+                        foreach (var f in Directory.GetFiles(dir, Path.GetFileName(junk), SearchOption.TopDirectoryOnly)) {
+                            File.Delete(f);
+                            Log("INFO", "[" + name + "] Borrado archivo basura: " + Path.GetFileName(f));
+                        }
+                    } catch (Exception ex) { Warn("[" + name + "] No pude borrar " + junk + ": " + ex.Message); }
+                }
+                try { if (cfg.FolderSuffix != "") clean = Regex.Replace(name, cfg.FolderSuffix, "", RegexOptions.IgnoreCase).Trim(); }
+                catch (Exception ex) { Error("SufijoCarpeta no es una expresión regular válida: " + ex.Message); }
+                if (clean != name && Directory.Exists(Path.Combine(Root, clean)))
+                    Warn("[" + name + "] No la renombro a \"" + clean + "\": ya existe una carpeta con ese nombre");
+            }
+            if (clean != name && clean.Length > 0 && !Directory.Exists(Path.Combine(Root, clean))) {
+                try {
+                    Directory.Move(dir, Path.Combine(Root, clean));
+                    if (db.Games.ContainsKey(name)) { db.Games[clean] = db.Games[name]; db.Games.Remove(name); }
+                    Log("INFO", "[" + name + "] Carpeta renombrada a \"" + clean + "\"");
+                    name = clean;
+                } catch (Exception ex) { Warn("[" + name + "] No pude renombrar la carpeta a \"" + clean + "\": " + ex.Message); }
+            }
+
+            GameEntry g;
+            if (!db.Games.TryGetValue(name, out g)) { g = new GameEntry { Title = name }; db.Games[name] = g; Log("INFO", "Juego nuevo: " + name); }
+            string gameDir = Path.Combine(Root, name);
+            if (string.IsNullOrEmpty(g.Exe) || !File.Exists(Path.Combine(gameDir, g.Exe))) {
+                g.Exe = DetectExe(gameDir);
+                if (g.Exe == null) Error("[" + name + "] No encuentro ningún .exe jugable en la carpeta (hasta 3 niveles)");
+            }
+            if (string.IsNullOrEmpty(g.AppId)) g.AppId = FindLocalAppId(gameDir);
+        }
+        foreach (var k in db.Games.Keys.ToList())
+            if (!Directory.Exists(Path.Combine(Root, k))) db.Games.Remove(k);
+        SaveDb();
+    }
+
+    // Si la carpeta solo contiene una subcarpeta (típico al descomprimir), sube su contenido un nivel.
+    static void Flatten(string dir, string name)
+    {
+        try {
+            if (Directory.GetFiles(dir).Length > 0) return;
+            var subs = Directory.GetDirectories(dir);
+            if (subs.Length != 1) return;
+            string tmp = Path.Combine(dir, "__mello_tmp");
+            Directory.Move(subs[0], tmp); // por si dentro hay algo con el mismo nombre que la subcarpeta
+            foreach (var d in Directory.GetDirectories(tmp)) Directory.Move(d, Path.Combine(dir, Path.GetFileName(d)));
+            foreach (var f in Directory.GetFiles(tmp)) File.Move(f, Path.Combine(dir, Path.GetFileName(f)));
+            Directory.Delete(tmp);
+            Log("INFO", "[" + name + "] Sacado el contenido de la subcarpeta \"" + Path.GetFileName(subs[0]) + "\"");
+        } catch (Exception ex) { Error("[" + name + "] No pude sacar el juego de su subcarpeta: " + ex.Message); }
+    }
+
+    static string DetectExe(string gameDir)
+    {
+        string loader = Path.Combine(gameDir, "steamclient_loader_x64.exe");
+        if (File.Exists(Path.Combine(gameDir, "ColdClientLoader.ini")) && File.Exists(loader)) return "steamclient_loader_x64.exe";
+
+        string folderNorm = Norm(Path.GetFileName(gameDir));
+        var found = new List<Tuple<int, FileInfo>>();
+        var queue = new Queue<Tuple<string, int>>();
+        queue.Enqueue(Tuple.Create(gameDir, 0));
+        while (queue.Count > 0) {
+            var cur = queue.Dequeue();
+            try {
+                foreach (var f in Directory.GetFiles(cur.Item1, "*.exe")) {
+                    string n = Path.GetFileNameWithoutExtension(f).ToLowerInvariant();
+                    if (!ExeBlacklist.Any(b => n.Contains(b))) found.Add(Tuple.Create(cur.Item2, new FileInfo(f)));
+                }
+                if (cur.Item2 < 3)
+                    foreach (var d in Directory.GetDirectories(cur.Item1)) {
+                        string dn = Path.GetFileName(d).ToLowerInvariant();
+                        if (DirBlacklist.Contains(dn) || dn.EndsWith("_data")) continue;
+                        queue.Enqueue(Tuple.Create(d, cur.Item2 + 1));
+                    }
+            } catch { }
+        }
+        if (found.Count == 0) return null;
+        var best = found
+            .OrderBy(t => t.Item1)
+            .ThenByDescending(t => {
+                string n = Norm(Path.GetFileNameWithoutExtension(t.Item2.Name));
+                return n.Length > 0 && (folderNorm.Contains(n) || n.Contains(folderNorm)) ? 1 : 0;
+            })
+            .ThenByDescending(t => t.Item2.Length)
+            .First().Item2;
+        return best.FullName.Substring(gameDir.Length + 1);
+    }
+
+    static string FindLocalAppId(string gameDir)
+    {
+        try {
+            foreach (var f in Directory.GetFiles(gameDir, "steam_appid.txt", SearchOption.AllDirectories)) {
+                var m = Regex.Match(File.ReadAllText(f), @"\d+");
+                if (m.Success) return m.Value;
+            }
+        } catch { }
+        return null;
+    }
+
+    // ---------- Estado ----------
+    static object State()
+    {
+        var pasados = ReadPasados();
+        var set = new HashSet<string>(pasados.Select(Norm));
+        var pending = db.Games
+            .Where(kv => !IsPassed(kv.Key, kv.Value, set))
+            .OrderBy(kv => kv.Value.Title, StringComparer.OrdinalIgnoreCase)
+            .Select(kv => new {
+                id = kv.Key, title = kv.Value.Title,
+                img = ImgUrl(kv.Value.Img), tried = kv.Value.ImageTried, hasExe = kv.Value.Exe != null
+            }).ToList();
+        var passed = Enumerable.Reverse(pasados).Select(t => {
+            PassedEntry p; db.Passed.TryGetValue(Norm(t), out p);
+            return new { id = t, title = t, img = p == null ? null : ImgUrl(p.Img), tried = p != null && p.ImageTried };
+        }).ToList();
+        return new { pending, passed, playing = Playing() };
+    }
+
+    static string ImgUrl(string file)
+    {
+        return string.IsNullOrEmpty(file) || !File.Exists(Path.Combine(ImgDir, file)) ? null : "/img/" + Uri.EscapeDataString(file);
+    }
+
+    // ---------- Acciones ----------
+    static object Launch(string id)
+    {
+        GameEntry g;
+        if (!db.Games.TryGetValue(id, out g) || g.Exe == null) { Error("[" + id + "] Jugar: no encuentro el ejecutable"); return new { ok = false, error = "No encuentro el ejecutable" }; }
+        string exe = Path.Combine(Root, id, g.Exe);
+        if (!File.Exists(exe)) { Error("[" + id + "] Jugar: no existe " + exe); return new { ok = false, error = "No existe " + g.Exe }; }
+        try { Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = true }); }
+        catch (Exception ex) { Error("[" + id + "] Jugar: no pude arrancar " + exe + ": " + ex.Message); return new { ok = false, error = "No pude arrancarlo: " + ex.Message }; }
+        Log("INFO", "[" + id + "] Jugar: " + g.Exe);
+        g.LastPlayed = DateTime.Now.ToString("o");
+        SaveDb();
+        return new { ok = true };
+    }
+
+    // ---------- Jugando ----------
+    static readonly Dictionary<string, string[]> exeNamesCache = new Dictionary<string, string[]>();
+
+    static bool IsRunning(string id)
+    {
+        string[] names;
+        if (!exeNamesCache.TryGetValue(id, out names)) {
+            try {
+                names = Directory.GetFiles(Path.Combine(Root, id), "*.exe", SearchOption.AllDirectories)
+                    .Select(f => Path.GetFileNameWithoutExtension(f))
+                    .Where(n => !ExeBlacklist.Any(b => n.ToLowerInvariant().Contains(b)))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            } catch { names = new string[0]; }
+            exeNamesCache[id] = names;
+        }
+        return names.Any(n => { var ps = Process.GetProcessesByName(n); bool r = ps.Length > 0; foreach (var p in ps) p.Dispose(); return r; });
+    }
+
+    static object Playing()
+    {
+        var set = new HashSet<string>(ReadPasados().Select(Norm));
+        var last = db.Games
+            .Where(kv => !string.IsNullOrEmpty(kv.Value.LastPlayed) && !IsPassed(kv.Key, kv.Value, set))
+            .OrderByDescending(kv => kv.Value.LastPlayed).FirstOrDefault();
+        if (last.Key == null) return null;
+        return new {
+            id = last.Key, title = last.Value.Title, img = ImgUrl(last.Value.Img),
+            lastPlayed = last.Value.LastPlayed, running = IsRunning(last.Key)
+        };
+    }
+
+    // ---------- Ficha (Steam) ----------
+    static string AppIdFor(string id, bool passed)
+    {
+        if (passed) { PassedEntry p; return db.Passed.TryGetValue(Norm(id), out p) ? p.AppId : null; }
+        GameEntry g; return db.Games.TryGetValue(id, out g) ? g.AppId : null;
+    }
+
+    static object Info(string appId)
+    {
+        if (string.IsNullOrEmpty(appId)) { Warn("Ficha: juego sin AppID de Steam, no hay información"); return new { error = "Sin datos de Steam" }; }
+        Directory.CreateDirectory(Path.Combine(DataDir, "info"));
+        string cache = Path.Combine(DataDir, "info", appId + ".json");
+        if (File.Exists(cache) && (DateTime.Now - File.GetLastWriteTime(cache)).TotalDays < 14)
+            return Json.DeserializeObject(File.ReadAllText(cache, Encoding.UTF8));
+
+        var details = GetJson("https://store.steampowered.com/api/appdetails?appids=" + appId + "&l=" + cfg.SteamLanguage + "&cc=" + cfg.SteamCountry);
+        var entry = details[appId] as Dictionary<string, object>;
+        if (entry == null || !true.Equals(entry["success"])) { Error("Ficha: Steam no devolvió datos para el AppID " + appId + " (¿retirado o restringido por región?)"); return new { error = "Steam no devolvió datos" }; }
+        var d = (Dictionary<string, object>)entry["data"];
+        Func<string, object> get = k => d.ContainsKey(k) ? d[k] : null;
+
+        var genres = (get("genres") as object[] ?? new object[0]).Cast<Dictionary<string, object>>().Select(x => x["description"] as string).ToArray();
+        var shots = (get("screenshots") as object[] ?? new object[0]).Cast<Dictionary<string, object>>().Take(8)
+            .Select(x => new Dictionary<string, object> { { "thumb", x["path_thumbnail"] }, { "full", x["path_full"] } }).ToArray();
+        var rel = get("release_date") as Dictionary<string, object>;
+        var price = get("price_overview") as Dictionary<string, object>;
+        var devs = get("developers") as object[];
+
+        int recommendations = 0;
+        var rec = get("recommendations") as Dictionary<string, object>;
+        if (rec != null && rec.ContainsKey("total")) recommendations = Convert.ToInt32(rec["total"]);
+
+        var info = new Dictionary<string, object> {
+            { "appId", appId }, { "name", get("name") }, { "description", get("short_description") },
+            { "header", get("header_image") }, { "release", rel != null ? rel["date"] : null },
+            { "developers", devs != null ? string.Join(", ", devs.Cast<string>()) : null },
+            { "price", true.Equals(get("is_free")) ? "Gratis" : price != null ? price["final_formatted"] : null },
+            { "genres", genres }, { "screenshots", shots },
+            { "recommendations", recommendations }
+        };
+        File.WriteAllText(cache, Json.Serialize(info), new UTF8Encoding(false));
+        return info;
+    }
+
+    static object OpenFolder(string id)
+    {
+        string dir = Path.Combine(Root, id);
+        if (!db.Games.ContainsKey(id) || !Directory.Exists(dir)) return new { ok = false, error = "La carpeta ya no existe" };
+        Process.Start("explorer.exe", "\"" + dir + "\"");
+        return new { ok = true };
+    }
+
+    static object OpenSteam(string appId)
+    {
+        if (string.IsNullOrEmpty(appId) || !Regex.IsMatch(appId, @"^\d+$")) return new { ok = false, error = "Sin página de Steam" };
+        Process.Start("https://store.steampowered.com/app/" + appId);
+        return new { ok = true };
+    }
+
+    static object MarkDone(string id)
+    {
+        GameEntry g;
+        if (!db.Games.TryGetValue(id, out g)) return new { ok = false, error = "Juego desconocido" };
+        if (IsRunning(id)) return new { ok = false, error = "Cierra el juego antes de marcarlo como pasado" };
+
+        // Primero la carpeta (según AlMarcarPasado): si falla (archivo en uso...), no se marca nada.
+        string dir = Path.Combine(Root, id);
+        if (cfg.OnPassed != "mantener" && Directory.Exists(dir)) {
+            try {
+                Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(dir,
+                    Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                    cfg.OnPassed == "borrar" ? Microsoft.VisualBasic.FileIO.RecycleOption.DeletePermanently
+                                             : Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+            } catch (Exception ex) {
+                Error("[" + id + "] Pasado: no pude eliminar la carpeta (" + cfg.OnPassed + "): " + ex.Message);
+                return new { ok = false, error = "No pude eliminar la carpeta: " + ex.Message };
+            }
+        }
+        Log("INFO", "[" + id + "] Marcado como pasado (" + cfg.OnPassed + ")");
+
+        string text = File.Exists(PasadosPath) ? File.ReadAllText(PasadosPath, Encoding.UTF8) : "";
+        string prefix = text.Length > 0 && !text.EndsWith("\n") ? "\r\n" : "";
+        File.AppendAllText(PasadosPath, prefix + g.Title + "\r\n", new UTF8Encoding(false));
+        db.Passed[Norm(g.Title)] = new PassedEntry { AppId = g.AppId, Img = g.Img, ImageTried = !string.IsNullOrEmpty(g.Img) };
+        db.Games.Remove(id);
+        exeNamesCache.Remove(id);
+        SaveDb();
+        return State();
+    }
+
+    // ---------- Imágenes de Steam ----------
+    static object FetchImage(string id, bool passed, bool force)
+    {
+        string appId = null, searchTerm = id;
+        GameEntry g = null; PassedEntry p = null;
+        if (passed) {
+            string key = Norm(id);
+            if (!db.Passed.TryGetValue(key, out p)) { p = new PassedEntry(); db.Passed[key] = p; }
+            if (!force && (p.Img != null || p.ImageTried)) return new { img = ImgUrl(p.Img) };
+            appId = p.AppId;
+        } else {
+            if (!db.Games.TryGetValue(id, out g)) return new { img = (string)null };
+            if (!force && (g.Img != null || g.ImageTried)) return new { img = ImgUrl(g.Img), title = g.Title };
+            appId = g.AppId;
+        }
+
+        string img = null, steamName = null;
+        string who = "[" + (passed ? "pasado: " : "") + id + "] Imagen: ";
+        try {
+            if (string.IsNullOrEmpty(appId)) appId = SearchSteam(searchTerm, who);
+            else Log("INFO", who + "uso el AppID " + appId + " (steam_appid.txt o guardado)");
+            if (!string.IsNullOrEmpty(appId)) {
+                var details = GetJson("https://store.steampowered.com/api/appdetails?appids=" + appId + "&filters=basic&l=english");
+                var entry = details.ContainsKey(appId) ? details[appId] as Dictionary<string, object> : null;
+                if (entry != null && true.Equals(entry["success"])) {
+                    var data = (Dictionary<string, object>)entry["data"];
+                    steamName = data["name"] as string;
+                    string url = data["header_image"] as string;
+                    if (url != null) {
+                        string file = appId + ".jpg";
+                        using (var wc = NewClient()) wc.DownloadFile(url, Path.Combine(ImgDir, file));
+                        img = file;
+                        Log("INFO", who + "descargada de AppID " + appId + " (\"" + steamName + "\")");
+                    } else Error(who + "Steam no tiene imagen de cabecera para el AppID " + appId + " (\"" + steamName + "\")");
+                } else Error(who + "Steam no devolvió datos para el AppID " + appId + " (¿retirado o restringido por región?)");
+            }
+        } catch (Exception ex) { Error(who + "fallo de red o de Steam: " + ex.GetType().Name + ": " + ex.Message); }
+
+        if (passed) { p.AppId = appId; p.ImageTried = true; if (img != null) p.Img = img; }
+        else {
+            g.AppId = appId; g.ImageTried = true;
+            if (img != null) { g.Img = img; if (!string.IsNullOrEmpty(steamName)) g.Title = steamName; }
+        }
+        SaveDb();
+        return new { img = ImgUrl(img), title = g != null ? g.Title : id };
+    }
+
+    static string SearchSteam(string term, string who)
+    {
+        var terms = new List<string> { term };
+        int dash = term.IndexOf(" - ");
+        if (dash > 0) terms.Add(term.Substring(0, dash));
+        var words = term.Split(' ');
+        if (words.Length > 3) terms.Add(string.Join(" ", words.Take(3)));
+        terms = terms.Distinct().ToList();
+
+        foreach (var t in terms) {
+            var res = GetJson("https://store.steampowered.com/api/storesearch/?cc=" + cfg.SteamCountry + "&l=english&term=" + Uri.EscapeDataString(t));
+            var items = res.ContainsKey("items") ? res["items"] as object[] : null;
+            if (items == null || items.Length == 0) continue;
+            var list = items.Cast<Dictionary<string, object>>().ToList();
+            string want = Norm(term);
+            var exact = list.FirstOrDefault(i => Norm(i["name"] as string) == want);
+            var good = list.FirstOrDefault(i => !Regex.IsMatch((string)i["name"], @"\b(Demo|DLC|Soundtrack|OST|Supporter|Pack)\b", RegexOptions.IgnoreCase));
+            var pick = exact ?? good ?? list[0];
+            if (exact == null) {
+                string cands = string.Join(" | ", list.Take(5).Select(i => i["name"] + " (" + i["id"] + ")"));
+                Warn(who + "sin coincidencia exacta en Steam buscando \"" + t + "\"; elijo \"" + pick["name"] + "\" (" + pick["id"] + "). Candidatos: " + cands);
+            }
+            return Convert.ToString(pick["id"]);
+        }
+        Error(who + "no encontrado en Steam. Búsquedas probadas: \"" + string.Join("\", \"", terms) + "\" → 0 resultados. ¿Juego que no está en Steam?");
+        return null;
+    }
+
+    static WebClient NewClient()
+    {
+        var wc = new WebClient { Encoding = Encoding.UTF8 };
+        wc.Headers[HttpRequestHeader.UserAgent] = "Mozilla/5.0 MelloIncrementales";
+        return wc;
+    }
+
+    static Dictionary<string, object> GetJson(string url)
+    {
+        using (var wc = NewClient())
+            return (Dictionary<string, object>)Json.DeserializeObject(wc.DownloadString(url));
+    }
+
+    static string PrettyJson(string json)
+    {
+        var sb = new StringBuilder(); int indent = 0; bool inStr = false;
+        for (int i = 0; i < json.Length; i++) {
+            char c = json[i];
+            if (c == '"' && (i == 0 || json[i - 1] != '\\')) inStr = !inStr;
+            if (inStr) { sb.Append(c); continue; }
+            switch (c) {
+                case '{': case '[': sb.Append(c).Append('\n').Append(' ', ++indent * 2); break;
+                case '}': case ']': sb.Append('\n').Append(' ', --indent * 2).Append(c); break;
+                case ',': sb.Append(c).Append('\n').Append(' ', indent * 2); break;
+                case ':': sb.Append(": "); break;
+                default: sb.Append(c); break;
+            }
+        }
+        return sb.ToString();
+    }
+}

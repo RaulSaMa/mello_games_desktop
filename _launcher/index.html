@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>MelloIncrementales</title>
+<style>
+  :root{ --text:#f5f5f7; --muted:#8e8e96; --ok:#66d19e; --radius:12px; }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0; overflow:hidden; color:var(--text); background:#000; display:flex; flex-direction:column;
+    font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif}
+
+  /* ---- fondo animado ---- */
+  .bg{position:fixed; inset:0; z-index:-1; overflow:hidden; pointer-events:none}
+  .bg i{position:absolute; width:60vmax; height:60vmax; border-radius:50%; filter:blur(90px); opacity:.22; mix-blend-mode:screen}
+  .bg i:nth-child(1){background:#2b6cff; left:-15vmax; top:-20vmax; animation:drift1 38s ease-in-out infinite alternate}
+  .bg i:nth-child(2){background:#a23cff; right:-20vmax; top:10vmax; animation:drift2 46s ease-in-out infinite alternate}
+  .bg i:nth-child(3){background:#00c2a8; left:20vmax; bottom:-30vmax; opacity:.14; animation:drift3 52s ease-in-out infinite alternate}
+  @keyframes drift1{to{transform:translate(25vmax,18vmax) scale(1.2)}}
+  @keyframes drift2{to{transform:translate(-28vmax,22vmax) scale(.85)}}
+  @keyframes drift3{to{transform:translate(-18vmax,-20vmax) scale(1.15)}}
+  .bg canvas{position:absolute; inset:0}
+
+  header{flex:none; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:18px 40px 10px}
+  h1{grid-column:2; margin:0; font-size:24px; font-weight:600; letter-spacing:8px; text-transform:uppercase; text-align:center}
+  #reload{grid-column:3; justify-self:end}
+  #folder{position:fixed; right:22px; bottom:18px; z-index:20; width:42px; height:42px; padding:0; display:grid; place-items:center; font-size:18px; opacity:.55}
+  #folder:hover{opacity:1}
+  .btn{border:1px solid #ffffff1f; border-radius:999px; padding:9px 18px; font-weight:600; font-size:14px; font-family:inherit; cursor:pointer;
+    color:var(--text); background:#1c1c1ecc; backdrop-filter:blur(10px); transition:background .15s, transform .15s, opacity .2s; white-space:nowrap}
+  .btn:hover{background:#2c2c2e; transform:translateY(-1px)}
+  .btn:disabled{opacity:.6; cursor:wait}
+  .btn.primary{background:#f5f5f7; color:#000; border-color:transparent}
+  .btn.primary:hover{background:#fff}
+  .btn.okb{background:var(--ok); color:#04140b; border-color:transparent}
+  .btn.okb:hover{background:#7fe0b0}
+  .armed, .armed:hover{background:#e5484d !important; color:#fff !important; border-color:transparent !important; animation:armed 1s ease-in-out infinite}
+  @keyframes armed{50%{box-shadow:0 0 0 4px #e5484d55}}
+  .tile .done.armed{opacity:1}
+  .btn .ico{display:inline-block}
+  .btn.spin .ico{animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .layout{flex:1; min-height:0; display:flex; gap:36px; padding:6px 40px 24px}
+  main{flex:1; min-width:0; display:flex; flex-direction:column}
+  main.scroll{overflow-y:auto}
+  h2{flex:none; font-size:19px; font-weight:600; margin:6px 0 12px; display:flex; align-items:baseline; gap:10px}
+  h2 .count{color:var(--muted); font-weight:400}
+  h2.second{margin-top:22px}
+  .grid{display:grid; gap:20px; perspective:1000px; align-content:start}
+  #passed{gap:14px}
+  .empty{color:var(--muted); font-style:italic; margin:0}
+
+  /* ---- tarjetas ---- */
+  .tile{position:relative; cursor:pointer; transition:transform .25s cubic-bezier(.2,.8,.2,1); transform-style:preserve-3d; will-change:transform}
+  .art{position:relative; aspect-ratio:460/215; border-radius:var(--radius); overflow:hidden; background:#1c1c1e;
+    box-shadow:0 8px 20px #000; transition:box-shadow .25s, filter .3s}
+  .art img{width:100%; height:100%; object-fit:cover; display:block; animation:fadein .5s}
+  @keyframes fadein{from{opacity:0}}
+  .art::after{content:""; position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .2s;
+    background:radial-gradient(circle at var(--mx,50%) var(--my,50%),#ffffff40,transparent 50%)}
+  .tile:hover .art::after{opacity:1}
+  .pending:hover .art{box-shadow:0 30px 60px #000,0 0 0 1px #ffffff40}
+  .chip-btn{position:absolute; top:8px; z-index:2; border:0; border-radius:999px; padding:5px 11px;
+    font-weight:700; font-size:12px; font-family:inherit; cursor:pointer; background:#000a; color:#fff; backdrop-filter:blur(10px);
+    opacity:0; transform:translateY(-4px); transition:opacity .2s, transform .2s, background .2s}
+  .tile:hover .chip-btn{opacity:1; transform:none}
+  .done{right:8px} .done:hover{background:var(--ok); color:#04140b}
+  .info{left:8px; width:26px; height:26px; padding:0; display:grid; place-items:center; font-size:14px} .info:hover{background:#fff; color:#000}
+  .tile.launching .art{animation:pulse .9s}
+  @keyframes pulse{50%{box-shadow:0 0 0 5px #ffffffaa,0 30px 60px #000}}
+
+  .noimg .art{display:grid; place-items:center; text-align:center; padding:12px; background:#111; border:1px dashed #ffffff33}
+  .noimg .art b{font-size:16px; display:block; margin-bottom:8px}
+  .noimg .tag{position:absolute; bottom:8px; left:8px; font-size:11px; font-weight:700; color:#ffcf6b; background:#000a; padding:3px 9px; border-radius:999px}
+  .noimg .search{font-size:12px; padding:6px 12px}
+  .loading .art{background:linear-gradient(100deg,#141416 30%,#26262a 50%,#141416 70%); background-size:300% 100%; animation:shimmer 1.2s infinite}
+  @keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
+
+  .passed{cursor:default}
+  .passed .art{filter:grayscale(1) brightness(.45)}
+  .passed:hover .art{filter:grayscale(.15) brightness(.95); box-shadow:0 20px 40px #000,0 0 0 1px #66d19e66}
+
+  .arriving{animation:arrive .5s}
+  @keyframes arrive{from{opacity:0; transform:scale(.85)}}
+  .leaving{animation:leave .45s forwards; pointer-events:none}
+  @keyframes leave{to{opacity:0; transform:scale(.85) translateY(20px)}}
+
+  /* ---- Jugando (banda superior) ---- */
+  #playing{flex:none; display:none; margin:2px 0 10px}
+  #playing.show{display:block; animation:arrive .4s}
+  .now{display:grid; grid-template-columns:auto 1fr; gap:8px 26px; padding:16px; border-radius:20px; align-items:start;
+    background:#ffffff0b; border:1px solid #ffffff1a; backdrop-filter:blur(24px); box-shadow:0 20px 60px #000a}
+  .now > .tile{grid-row:1 / span 5; width:clamp(300px,24vw,420px)}
+  .now .text{display:flex; flex-direction:column; gap:10px; min-width:0; align-self:stretch}
+  .status{display:flex; align-items:center; gap:8px; font-size:12px; font-weight:700; letter-spacing:2px; text-transform:uppercase; color:var(--muted)}
+  .status .dot{width:9px; height:9px; border-radius:50%; background:#8e8e96}
+  .status.live{color:var(--ok)}
+  .status.live .dot{background:var(--ok); box-shadow:0 0 0 0 #66d19e; animation:live 1.6s infinite}
+  @keyframes live{70%{box-shadow:0 0 0 9px #66d19e00}}
+  .now .tile .art{border-radius:14px}
+  .now h3{margin:0; font-size:22px; line-height:1.2}
+  .now .desc{margin:0; color:#c7c7cc; font-size:14px; line-height:1.5; max-width:900px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden}
+  .chips{display:flex; flex-wrap:wrap; gap:6px}
+  .chips span{font-size:12px; padding:3px 10px; border-radius:999px; background:#ffffff14; color:#d1d1d6}
+  .now .actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:auto}
+
+  /* ---- Ficha (panel lateral) ---- */
+  #sheetBg{position:fixed; inset:0; z-index:35; background:#0008; backdrop-filter:blur(3px); opacity:0; pointer-events:none; transition:opacity .25s}
+  #sheet{position:fixed; top:0; right:0; bottom:0; z-index:36; width:min(560px,94vw); background:#111113f2; border-left:1px solid #ffffff1a;
+    backdrop-filter:blur(30px); box-shadow:-30px 0 80px #000c; transform:translateX(105%); transition:transform .35s cubic-bezier(.2,.8,.2,1);
+    overflow-y:auto; display:flex; flex-direction:column}
+  body.sheet-open #sheetBg{opacity:1; pointer-events:auto}
+  body.sheet-open #sheet{transform:none}
+  #sheet .hero{position:relative}
+  #sheet .hero img{width:100%; display:block}
+  #sheet .hero::after{content:""; position:absolute; inset:auto 0 0 0; height:60%; background:linear-gradient(transparent,#111113)}
+  #sheet .close{position:absolute; top:12px; right:12px; z-index:2; width:34px; height:34px; padding:0; display:grid; place-items:center}
+  #sheet .content{padding:0 26px 30px; margin-top:-36px; position:relative; z-index:1; display:flex; flex-direction:column; gap:14px}
+  #sheet h3{margin:0; font-size:26px; line-height:1.15}
+  #sheet .meta{color:var(--muted); font-size:13px}
+  #sheet .review{font-weight:700; font-size:14px}
+  #sheet .review small{color:var(--muted); font-weight:400}
+  #sheet p{margin:0; color:#d1d1d6; line-height:1.55; font-size:15px}
+  #sheet .actions{display:flex; gap:8px; flex-wrap:wrap}
+  .shots{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+  .shots img{width:100%; border-radius:8px; display:block; cursor:zoom-in; transition:transform .2s, box-shadow .2s}
+  .shots img:hover{transform:scale(1.03); box-shadow:0 10px 24px #000}
+  .skeleton{height:14px; border-radius:6px; background:linear-gradient(100deg,#1c1c1e 30%,#2c2c2e 50%,#1c1c1e 70%); background-size:300% 100%; animation:shimmer 1.2s infinite}
+  #lightbox{position:fixed; inset:0; z-index:45; display:none; place-items:center; background:#000e; cursor:zoom-out}
+  #lightbox.show{display:grid; animation:fadein .2s}
+  #lightbox img{max-width:92vw; max-height:90vh; border-radius:12px; box-shadow:0 30px 80px #000}
+
+  #toast{position:fixed; left:50%; bottom:30px; transform:translate(-50%,30px); opacity:0; background:#1c1c1eee;
+    border:1px solid #ffffff22; padding:12px 22px; border-radius:999px; transition:.25s; font-weight:600; z-index:50; pointer-events:none; backdrop-filter:blur(10px)}
+  #toast.show{opacity:1; transform:translate(-50%,0)}
+  #toast.err{border-color:#ff7b7b88; color:#ffb4b4}
+</style>
+</head>
+<body>
+<div class="bg"><i></i><i></i><i></i><canvas id="stars"></canvas></div>
+<button class="btn" id="folder" title="Elegir la carpeta de los juegos">📁</button>
+<header>
+  <h1>MelloIncrementales</h1>
+  <button class="btn" id="reload"><span class="ico">⟳</span> Recargar</button>
+</header>
+<div class="layout">
+  <main id="main">
+    <section id="playing"></section>
+    <h2>Pendientes <span class="count" id="cPend">·</span></h2>
+    <div class="grid" id="pending"></div>
+    <h2 class="second">Pasados <span class="count" id="cPass">·</span></h2>
+    <div class="grid" id="passed"></div>
+  </main>
+</div>
+
+<div id="sheetBg"></div>
+<section id="sheet"></section>
+<div id="lightbox"><img alt=""></div>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const decode = s => { const t = document.createElement("textarea"); t.innerHTML = s ?? ""; return t.value; };
+const api = (p, args={}) => fetch(p + "?" + new URLSearchParams(args)).then(r => r.json());
+let state = {pending:[], passed:[], playing:null};
+const infoCache = {};
+
+// Errores de la página → MelloIncrementales.log
+const logWeb = (msg, level="error") => fetch("/api/log?" + new URLSearchParams({level, msg: String(msg).slice(0, 800)})).catch(() => {});
+addEventListener("error", e => logWeb(`JS: ${e.message} (${(e.filename||"").split("/").pop()}:${e.lineno})`));
+addEventListener("unhandledrejection", e => logWeb(`JS promesa: ${e.reason?.stack || e.reason}`));
+
+function toast(msg, err){ const t=$("#toast"); t.textContent=msg; t.classList.toggle("err",!!err); t.classList.add("show");
+  clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2600); }
+
+function ago(iso){
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if(s < 90) return "hace un momento";
+  if(s < 3600) return `hace ${Math.round(s/60)} min`;
+  if(s < 86400) return `hace ${Math.round(s/3600)} h`;
+  const d = Math.round(s/86400); return d === 1 ? "ayer" : `hace ${d} días`;
+}
+
+function getInfo(g, passed){
+  const k = (passed ? "p:" : "g:") + g.id;
+  return infoCache[k] ??= api("/api/info", {id:g.id, passed:passed?1:0}).catch(() => ({error:"Sin conexión"}));
+}
+
+// ---------- acciones ----------
+async function launch(g, el){
+  if(el){ el.classList.add("launching"); setTimeout(()=>el.classList.remove("launching"),900); }
+  const r = await api("/api/launch",{id:g.id});
+  if(r.ok){ toast(`▶ Abriendo ${g.title}…`); refreshPlaying(); setTimeout(refreshPlaying, 4000); }
+  else toast(r.error || "No se pudo abrir", true);
+}
+
+// Confirmación en el propio botón: 1er clic -> "¿Seguro?" (rojo, 4 s); 2º clic -> se ejecuta.
+// El 2º clic solo cuenta pasados 400 ms, para que un doble clic accidental no lo dispare.
+function armButton(btn, action){
+  if(btn.dataset.armed){
+    if(Date.now() - btn.dataset.armed < 400) return;
+    disarm(btn); action(); return;
+  }
+  btn.dataset.orig = btn.innerHTML; btn.dataset.armed = Date.now();
+  btn.classList.add("armed");
+  btn.innerHTML = {papelera:"🗑 ¿Seguro?", borrar:"⚠ ¿Borrar?", mantener:"✓ ¿Seguro?"}[cfg.onPassed] || "¿Seguro?";
+  btn._t = setTimeout(() => disarm(btn), 4000);
+}
+function disarm(btn){
+  if(!btn.dataset.armed) return;
+  clearTimeout(btn._t); delete btn.dataset.armed; btn.classList.remove("armed"); btn.innerHTML = btn.dataset.orig;
+}
+
+async function markDone(g, el){
+  closeSheet();
+  if(el) el.classList.add("leaving");
+  const [r] = await Promise.all([api("/api/done",{id:g.id}), new Promise(r=>setTimeout(r,450))]);
+  if(r.error){ toast(r.error,true); el?.classList.remove("leaving"); return; }
+  state = r; render(g.title); toast(`🏆 "${g.title}" añadido a pasados`);
+}
+
+// ---------- tarjetas ----------
+function pendingTile(g){
+  const el=document.createElement("div");
+  el.dataset.id = g.id; el.title = g.title;
+  const loading = !g.img && !g.tried;
+  el.className = "tile pending" + (g.img ? "" : " noimg") + (loading ? " loading" : "");
+  el.innerHTML = (g.img
+    ? `<div class="art"><img src="${g.img}" alt=""></div>`
+    : `<div class="art">${loading ? "" : `<span class="tag">SIN IMAGEN</span><div><b>${esc(g.title)}</b>
+         <button class="btn search">🔍 Buscar en Steam</button></div>`}</div>`)
+    + `<button class="chip-btn info" title="Ficha">ⓘ</button><button class="chip-btn done">✓ Pasado</button>`;
+  el.addEventListener("click", e => {
+    if(e.target.closest(".done")){ e.stopPropagation(); armButton(e.target.closest(".done"), () => markDone(g, el)); return; }
+    if(e.target.closest(".info")){ e.stopPropagation(); openSheet(g, false); return; }
+    if(e.target.closest(".search")){ e.stopPropagation(); loadImage(g, false, true); return; }
+    launch(g, el);
+  });
+  el.addEventListener("contextmenu", e => { e.preventDefault(); openSheet(g, false); });
+  return el;
+}
+
+function passedTile(g, isNew){
+  const el=document.createElement("div");
+  el.className = "tile passed" + (g.img ? "" : " noimg") + (isNew ? " arriving" : "") + (!g.img && !g.tried ? " loading" : "");
+  el.title = g.title; el.dataset.id = g.id;
+  el.innerHTML = (g.img ? `<div class="art"><img src="${g.img}" alt=""></div>`
+                        : `<div class="art"><b>${esc(g.title)}</b></div>`)
+               + `<button class="chip-btn info" title="Ficha">ⓘ</button>`;
+  el.addEventListener("click", e => { if(e.target.closest(".info")) openSheet(g, true); });
+  el.addEventListener("contextmenu", e => { e.preventDefault(); openSheet(g, true); });
+  return el;
+}
+
+// ---------- Jugando ----------
+function renderPlaying(){
+  const p = state.playing, box = $("#playing");
+  box.classList.toggle("show", !!p);
+  if(!p){ box.innerHTML = ""; return; }
+  const g = state.pending.find(x => x.id === p.id) || p;
+  box.innerHTML = `<div class="now">
+      <div class="tile pending" title="${esc(p.title)}"><div class="art">${p.img ? `<img src="${p.img}" alt="">` : ""}</div></div>
+      <div class="text">
+        <div class="status ${p.running ? "live" : ""}"><span class="dot"></span><span class="st">${p.running ? "Jugando ahora" : "Última partida · " + ago(p.lastPlayed)}</span></div>
+        <h3>${esc(p.title)}</h3>
+        <div class="chips" id="nowChips"></div>
+        <p class="desc" id="nowDesc"><span class="skeleton" style="display:block;width:60%"></span></p>
+        <div class="actions">
+          <button class="btn primary" id="nowPlay">${p.running ? "▶ En marcha" : "▶ Continuar"}</button>
+          <button class="btn" id="nowInfo">ⓘ Ficha</button>
+          <button class="btn" id="nowDone">✓ Pasado</button>
+        </div></div></div>`;
+  box.querySelector(".tile").onclick = () => launch(g, box.querySelector(".tile"));
+  $("#nowPlay").onclick = () => launch(g);
+  $("#nowInfo").onclick = () => openSheet(g, false);
+  $("#nowDone").onclick = e => armButton(e.currentTarget, () => markDone(g, box.querySelector(".now")));
+  getInfo(g, false).then(i => {
+    if(state.playing?.id !== p.id || !$("#nowDesc")) return;
+    $("#nowDesc").textContent = i.error ? "" : decode(i.description);
+    $("#nowChips").innerHTML = (i.genres || []).slice(0,4).map(x => `<span>${esc(x)}</span>`).join("");
+    fit();
+  });
+}
+
+async function refreshPlaying(){
+  const r = await api("/api/playing").catch(() => null); if(!r) return;
+  const a = state.playing, b = r.playing;
+  state.playing = b;
+  if(a?.id !== b?.id){ render(); return; }
+  if(a?.running !== b?.running){ renderPlaying(); fit(); return; }
+  if(b && !b.running){ const s = $("#playing .st"); if(s) s.textContent = "Última partida · " + ago(b.lastPlayed); }
+}
+
+// ---------- Ficha ----------
+async function openSheet(g, passed){
+  const sh = $("#sheet");
+  sh.innerHTML = `<div class="hero">${g.img ? `<img src="${g.img}" alt="">` : `<div style="height:120px"></div>`}
+      <button class="btn close" title="Cerrar">✕</button></div>
+    <div class="content"><h3>${esc(g.title)}</h3><div id="shBody">
+      <div class="skeleton" style="width:60%;margin:8px 0"></div><div class="skeleton" style="width:90%;margin:8px 0"></div><div class="skeleton" style="width:80%"></div>
+    </div></div>`;
+  sh.querySelector(".close").onclick = closeSheet;
+  document.body.classList.add("sheet-open"); sh.scrollTop = 0;
+  const i = await getInfo(g, passed);
+  if(!$("#shBody")) return;
+  const meta = [i.release, i.developers, i.price].filter(Boolean).map(esc).join(" · ");
+  $("#shBody").outerHTML = `
+    ${meta ? `<div class="meta">${meta}</div>` : ""}
+    ${i.recommendations ? `<div class="review">👍 ${i.recommendations.toLocaleString("es-ES")} <small>recomendaciones en Steam</small></div>` : ""}
+    ${(i.genres||[]).length ? `<div class="chips">${i.genres.map(x=>`<span>${esc(x)}</span>`).join("")}</div>` : ""}
+    <div class="actions">
+      ${passed ? "" : `<button class="btn primary" data-a="play">▶ Jugar</button><button class="btn" data-a="folder">📁 Carpeta</button>`}
+      ${i.appId ? `<button class="btn" data-a="steam">Steam ↗</button>` : ""}
+      ${passed ? "" : `<button class="btn" data-a="done">✓ Pasado</button>`}
+    </div>
+    ${i.error ? `<p style="color:var(--muted)">${esc(i.error)}</p>` : `<p>${esc(decode(i.description))}</p>`}
+    ${(i.screenshots||[]).length ? `<div class="shots">${i.screenshots.map(s=>`<img src="${esc(s.thumb)}" data-full="${esc(s.full)}" alt="" loading="lazy">`).join("")}</div>` : ""}`;
+  sh.querySelectorAll("[data-a]").forEach(b => b.onclick = async () => {
+    const a = b.dataset.a;
+    if(a === "play") launch(g);
+    if(a === "done") armButton(b, () => markDone(g, document.querySelector(`#pending [data-id="${CSS.escape(g.id)}"]`)));
+    if(a === "folder"){ const r = await api("/api/folder",{id:g.id}); if(!r.ok) toast(r.error,true); }
+    if(a === "steam"){ const r = await api("/api/steam",{id:g.id, passed:passed?1:0}); if(!r.ok) toast(r.error,true); }
+  });
+  sh.querySelectorAll(".shots img").forEach(im => im.onclick = () => { $("#lightbox img").src = im.dataset.full; $("#lightbox").classList.add("show"); });
+}
+function closeSheet(){ document.body.classList.remove("sheet-open"); }
+$("#sheetBg").onclick = closeSheet;
+$("#lightbox").onclick = () => $("#lightbox").classList.remove("show");
+document.addEventListener("keydown", e => { if(e.key === "Escape"){ if($("#lightbox").classList.contains("show")) $("#lightbox").classList.remove("show"); else closeSheet(); } });
+
+// ---------- render + ajuste a pantalla ----------
+function render(newPassedTitle){
+  const pid = state.playing?.id;
+  const pend = state.pending.filter(g => g.id !== pid);
+  $("#pending").replaceChildren(...pend.map(pendingTile));
+  $("#passed").replaceChildren(...state.passed.map(g => passedTile(g, g.title === newPassedTitle)));
+  if(!pend.length) $("#pending").innerHTML = `<p class="empty">No hay más pendientes. ¡A por más!</p>`;
+  $("#cPend").textContent = state.pending.length; $("#cPass").textContent = state.passed.length;
+  renderPlaying();
+  fit();
+}
+
+// Elige el número de columnas para que todo quepa sin scroll (pasados ≈ 70 % del tamaño de pendientes)
+function fit(){
+  const main = $("#main"), P = $("#pending"), Q = $("#passed");
+  const nP = P.querySelectorAll(".tile").length, nQ = Q.querySelectorAll(".tile").length;
+  const W = main.clientWidth - 8;
+  const heads = [...main.querySelectorAll("h2")].reduce((s,h) => { const cs = getComputedStyle(h); return s + h.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom); }, 0);
+  const pl = $("#playing"), plH = pl.classList.contains("show") ? pl.offsetHeight + 12 : 0;
+  const H = main.clientHeight - heads - plH - 10;
+  const AR = 215/460, gP = 20, gQ = 14;
+  const size = (n, c, g) => { const w = (W - (c-1)*g) / c, r = Math.ceil(n / c); return {w, h: r ? r*w*AR + (r-1)*g : 0}; };
+  let best = null, ok = false;
+  for(let cP = 1; cP <= Math.max(1,nP); cP++){
+    const p = size(nP, cP, gP);
+    const cQ = Math.max(1, Math.floor((W + gQ) / (p.w*0.7 + gQ)));
+    const q = size(nQ, cQ, gQ);
+    best = {cP, cQ, wP:p.w, wQ:q.w};
+    if(p.h + q.h <= H){ ok = true; break; }
+  }
+  main.classList.toggle("scroll", !ok);
+  P.style.gridTemplateColumns = `repeat(${best.cP}, ${Math.floor(best.wP)}px)`;
+  Q.style.gridTemplateColumns = `repeat(${best.cQ}, ${Math.floor(best.wQ)}px)`;
+}
+let fitT; addEventListener("resize", () => { clearTimeout(fitT); fitT = setTimeout(fit, 80); });
+
+async function loadImage(g, passed, force){
+  const sel = `#${passed ? "passed" : "pending"} [data-id="${CSS.escape(g.id)}"]`;
+  const old = document.querySelector(sel); if(old && force) old.classList.add("loading");
+  const r = await api("/api/image", {id:g.id, passed:passed?1:0, force:force?1:0}).catch(()=>({}));
+  g.img = r.img || null; g.tried = true; if(r.title) g.title = r.title;
+  const cur = document.querySelector(sel);
+  if(cur) cur.replaceWith(passed ? passedTile(g) : pendingTile(g));
+  if(force && !g.img) toast(`No encontré "${g.title}" en Steam`, true);
+}
+async function fillImages(){
+  for(const g of state.pending.filter(g => !g.img && !g.tried)) await loadImage(g, false);
+  for(const g of state.passed.filter(g => !g.img && !g.tried)) await loadImage(g, true);
+}
+async function load(path){ state = await api(path); render(); fillImages(); }
+
+$("#reload").onclick = async () => {
+  const b=$("#reload"); b.disabled=true; b.classList.add("spin");
+  const before = new Set(state.pending.map(g=>g.id));
+  try{ await load("/api/reload"); const n = state.pending.filter(g=>!before.has(g.id)).length;
+       toast(n ? `✨ ${n} juego${n>1?"s":""} nuevo${n>1?"s":""}` : "Sin carpetas nuevas"); }
+  finally{ b.disabled=false; b.classList.remove("spin"); }
+};
+
+// Inclinación 3D con reflejo de luz
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest(".tile"); if(!el || el.classList.contains("leaving")) return;
+  // Sobre los botones ⓘ / ✓ la caja se queda quieta para que no se escapen del cursor
+  if(e.target.closest(".chip-btn")) return;
+  const r = el.getBoundingClientRect(), x = (e.clientX-r.left)/r.width, y = (e.clientY-r.top)/r.height;
+  const k = el.classList.contains("passed") ? 8 : 14;
+  el.style.transform = `rotateY(${(x-.5)*k}deg) rotateX(${(.5-y)*k}deg) scale(1.04)`;
+  const art = el.querySelector(".art"); art.style.setProperty("--mx", x*100+"%"); art.style.setProperty("--my", y*100+"%");
+});
+document.addEventListener("mouseout", e => {
+  const el = e.target.closest(".tile"); if(el && !el.contains(e.relatedTarget)) el.style.transform = "";
+});
+
+// Fondo: polvo de estrellas lento y tenue
+(() => {
+  const c = $("#stars"), ctx = c.getContext("2d"); let W, H, stars = [];
+  const resize = () => { W = c.width = innerWidth; H = c.height = innerHeight;
+    stars = Array.from({length: Math.round(W*H/22000)}, () => ({x:Math.random()*W, y:Math.random()*H,
+      r:Math.random()*1.3+.3, v:Math.random()*.15+.03, p:Math.random()*6.28})); };
+  resize(); addEventListener("resize", resize);
+  (function frame(t){
+    ctx.clearRect(0,0,W,H);
+    for(const s of stars){ s.y -= s.v; if(s.y < -2){ s.y = H+2; s.x = Math.random()*W; }
+      ctx.globalAlpha = .25 + .35*Math.sin(t/1400 + s.p)**2; ctx.fillStyle = "#cfe0ff";
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.28); ctx.fill(); }
+    requestAnimationFrame(frame);
+  })(0);
+})();
+
+setInterval(refreshPlaying, 10000); // también sirve de "sigo vivo" para el servidor
+let cfg = {title:"MelloIncrementales", onPassed:"papelera"};
+function showFolder(path){
+  $("#folder").title = `Carpeta de juegos: ${path}\nClic para elegir otra`;
+}
+api("/api/config").then(c => { cfg = c; document.title = c.title; $("h1").textContent = c.title; showFolder(c.gamesFolder); }).catch(() => {});
+
+// Elegir carpeta de juegos: el diálogo lo abre el programa (Windows), se guarda en el .ini y se recarga
+$("#folder").onclick = async () => {
+  const b = $("#folder"); b.disabled = true;
+  try{
+    const r = await api("/api/pickfolder");
+    if(r.cancelled) return;
+    if(r.error){ toast(r.error, true); return; }
+    showFolder(r.gamesFolder); closeSheet?.();
+    for(const k in infoCache) delete infoCache[k];
+    state = r.state; render(); fillImages();
+    toast(`📁 ${r.state.pending.length} juegos en ${r.gamesFolder.split("\\").pop()}`);
+  } finally { b.disabled = false; }
+};
+load("/api/state");
+</script>
+</body>
+</html>
