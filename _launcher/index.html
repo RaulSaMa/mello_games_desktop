@@ -606,7 +606,16 @@ function disarm(btn){
   clearTimeout(btn._t); delete btn.dataset.armed; btn.classList.remove("armed"); btn.innerHTML = btn.dataset.orig;
 }
 
+// Pasado: con "mantener" no se borra nada (y puede volver a pendientes), así que va directo;
+// con papelera o borrar se pide confirmación en el propio botón.
+function confirmDone(btn, action){ if(cfg.onPassed === "mantener") action(); else armButton(btn, action); }
+const doneBusy = new Set();   // doble clic: no apuntarlo dos veces
 async function markDone(g, el){
+  if(doneBusy.has(g.id)) return;
+  doneBusy.add(g.id);
+  try{ await markDoneNow(g, el); } finally{ doneBusy.delete(g.id); }
+}
+async function markDoneNow(g, el){
   if(el) el.classList.add("leaving");
   const [r] = await Promise.all([api("/api/done",{id:g.id}).catch(() => ({error:"Sin conexión con Aurora"})), new Promise(r=>setTimeout(r,450))]);
   if(r.error){ toast(r.error,true); el?.classList.remove("leaving"); return; }
@@ -656,7 +665,7 @@ function pendingTile(g){
     : `<div class="art">${loading ? "" : `<b>${esc(g.title)}</b>`}</div>`)
     + `<button class="chip-btn done">✓ Pasado</button>`;
   el.addEventListener("click", e => {
-    if(e.target.closest(".done")){ e.stopPropagation(); armButton(e.target.closest(".done"), () => markDone(g, el)); return; }
+    if(e.target.closest(".done")){ e.stopPropagation(); confirmDone(e.target.closest(".done"), () => markDone(g, el)); return; }
     selectGame(g, false);
   });
   el.addEventListener("contextmenu", e => { e.preventDefault(); selectGame(g, false); });
@@ -749,7 +758,7 @@ function renderHero(){
       if(a === "img"){ customImage(g, passed); return; }
       if(a === "rename"){ renameGame(g, passed, box.querySelector(".now h3")); return; }
       if(a === "play") launch(g, tile);
-      if(a === "done") armButton(b, () => markDone(g, document.querySelector(`#pending [data-id="${CSS.escape(g.id)}"]`)));
+      if(a === "done") confirmDone(b, () => markDone(g, document.querySelector(`#pending [data-id="${CSS.escape(g.id)}"]`)));
       if(a === "restore") unpass(g);
       if(a === "folder"){ const r = await api("/api/folder",{id: passed ? g.folder : g.id}).catch(() => ({error:"Sin conexión con Aurora"})); if(!r.ok) toast(r.error,true); }
       if(a === "steam"){ const r = await api("/api/steam",{id:g.id, passed:passed?1:0}).catch(() => ({error:"Sin conexión con Aurora"})); if(!r.ok) toast(r.error,true); }
@@ -1052,7 +1061,7 @@ const aliveTimer = setInterval(async () => {
     else if(r.id !== myId){ clearInterval(aliveTimer); closeWindow(); }
   } catch { if(++aliveFails >= 3 && !updating){ clearInterval(aliveTimer); closeWindow(); } }
 }, 1000);
-let cfg = {onPassed:"mantener"};
+let cfg = {onPassed:""};   // hasta saber el modo real, "Pasado" pide confirmación
 let cycleTimer = null;
 function applyTheme(t){
   if(!t) return;
