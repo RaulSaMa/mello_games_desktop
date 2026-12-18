@@ -1,10 +1,10 @@
 # Aurora
 
-Lanzador de escritorio para Windows para la biblioteca de juegos pendientes. Cada carpeta de juego aparece como una portada al estilo Steam: un clic lo abre y, al pasártelo, lo marcas como pasado y se va a la lista de pasados.
+Organizador y lanzador de escritorio para Windows de tus juegos instalados. Cada carpeta de juego aparece como una portada al estilo Steam: al elegirla sube a la caja de arriba con su ficha, se juega desde ahí y, al pasártelo, lo marcas como pasado y se va a la lista de pasados.
 
 ## Funciones
 
-- **Portadas automáticas.** Busca cada juego en Steam y descarga su portada. Si la carpeta tiene un `steam_appid.txt`, usa ese AppID.
+- **Portadas y fichas automáticas.** Busca cada juego en Steam, GOG y Epic, y si no está en ninguna tienda, su portada en SteamGridDB. Si la carpeta tiene un `steam_appid.txt`, usa ese AppID.
 - **Jugar con un clic.** Detecta el ejecutable del juego. Si usas ColdClientLoader, lo lanza a través de él.
 - **Jugando.** Arriba se muestra el último juego que has abierto, con un indicador si sigue en marcha.
 - **Ficha.** Descripción, géneros, precio, recomendaciones y capturas de Steam.
