@@ -253,6 +253,10 @@
   .field > label{font-weight:700; font-size:14px}
   .field .hint{color:var(--muted); font-size:12.5px; line-height:1.45}
   .row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+  .others{display:flex; flex-direction:column; gap:8px} .others:empty{display:none}
+  .others .path.missing{opacity:.55; text-decoration:line-through}
+  .others .tag{font-family:inherit; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; margin-right:8px;
+    background:color-mix(in srgb,var(--ok) 30%,transparent); color:var(--text)}
   .path{flex:1; min-width:0; font-family:Consolas,monospace; font-size:13px; padding:10px 14px; border-radius:10px; background:#0008; border:1px solid #ffffff1a;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .inp, .sel{font:inherit; font-size:14px; color:var(--text); padding:10px 14px; border-radius:10px; background:#0008; border:1px solid #ffffff22; outline:none}
@@ -366,6 +370,15 @@
         <div class="row"><div class="path" id="sFolder"></div>
           <button class="btn" id="sPick">Cambiar…</button><button class="btn" data-open="juegos">Abrir</button></div>
         <div class="hint">Cada subcarpeta es un juego. Al cambiarla, el listado se recarga al momento.</div>
+      </div>
+      <div class="field">
+        <label>Otras carpetas de juegos</label>
+        <div id="sOthers" class="others"></div>
+        <div class="row"><button class="btn" id="sAddFolder">＋ Añadir carpeta…</button></div>
+        <div class="hint">Opcional. Por ejemplo otra carpeta con más juegos, o la biblioteca de Steam
+          (vale elegir <i>SteamLibrary</i>: Aurora entra sola a <i>steamapps\common</i> y abre esos juegos con Steam).
+          Solo se miran sus subcarpetas directas, y Aurora nunca renombra ni borra nada en ellas:
+          al marcar uno de sus juegos como pasado, solo se oculta.</div>
       </div>
       <div class="field">
         <label for="sPasados">Archivo de pasados</label>
@@ -838,6 +851,18 @@ let sets = null, junk = [];
 function fillSettings(s){
   sets = s;
   S("#sFolder").textContent = s.gamesFolder; S("#sFolder").title = s.gamesFolder;
+  S("#sOthers").replaceChildren(...(s.otherFolders || []).map(f => {
+    const row = document.createElement("div"); row.className = "row";
+    row.innerHTML = `<div class="path ${f.exists ? "" : "missing"}" title="${esc(f.path)}${f.exists ? "" : " (no encontrada)"}">${f.steam ? `<span class="tag">Steam</span>` : ""}${esc(f.path)}</div>
+      <button class="btn" data-a="open">Abrir</button><button class="btn" data-a="del">Quitar</button>`;
+    row.querySelector('[data-a="open"]').onclick = async () => { const r = await api("/api/openfolderpath", {path:f.path}); if(!r.ok) toast(r.error, true); };
+    row.querySelector('[data-a="del"]').onclick = e => armButton(e.currentTarget, async () => {
+      const r = await api("/api/removefolder", {path:f.path});
+      if(!r.ok){ toast(r.error, true); return; }
+      state = r.state; render(); fillSettings(r.settings); toast("Carpeta quitada de la lista (no se ha borrado nada)");
+    });
+    return row;
+  }));
   S("#sPasados").value = s.pasadosFile; S("#sPasadosPath").textContent = s.pasadosPath;
   S("#sLang").value = s.language; S("#sCountry").value = s.country;
   SA('.opts[data-k="almarcarpasado"] .opt').forEach(b => b.classList.toggle("on", b.dataset.v === s.onPassed));
@@ -994,7 +1019,20 @@ S("#sPick").onclick = async () => {
     toast(`📁 ${r.state.pending.length} juegos en ${r.gamesFolder.split("\\").pop()}`);
   } finally { b.disabled = false; }
 };
+S("#sAddFolder").onclick = async () => {
+  const b = S("#sAddFolder"); b.disabled = true;
+  try{
+    const before = new Set(state.pending.map(g => g.id));
+    const r = await api("/api/addfolder");
+    if(r.cancelled) return;
+    if(r.error){ toast(r.error, true); return; }
+    state = r.state; render(); fillImages(); fillSettings(r.settings);
+    const n = state.pending.filter(g => !before.has(g.id)).length;
+    toast(`📁 ${n} juego${n === 1 ? "" : "s"} nuevo${n === 1 ? "" : "s"} de ${r.folder.split("\\").slice(-2).join("\\")}`);
+  } finally { b.disabled = false; }
+};
 load("/api/state");
+try{ window.focus(); }catch{}   // al abrir, que la ventana quede delante
 </script>
 </body>
 </html>

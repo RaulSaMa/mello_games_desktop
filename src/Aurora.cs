@@ -22,6 +22,8 @@ public class GameEntry
     public string Img { get; set; }      // nombre de archivo en _launcher\img
     public bool ImageTried { get; set; }
     public string LastPlayed { get; set; } // ISO 8601, al lanzar desde la app
+    public string Root { get; set; }       // carpeta que lo contiene; null = la carpeta principal
+    public bool Steam { get; set; }        // instalado con Steam: se abre con steam:// y AppId de su manifiesto
 }
 
 public class PassedEntry
@@ -43,6 +45,7 @@ public class Config
     public static readonly string[] Themes = { "clasica", "boreal", "lavanda", "monograma" };
     public string Theme = "boreal";            // clasica | boreal | lavanda | monograma
     public string GamesFolder = "";            // vacío = carpeta del programa
+    public string[] OtherFolders = new string[0]; // más carpetas de juegos, de solo lectura (p. ej. la biblioteca de Steam)
     public string PasadosFile = "Pasados.txt"; // relativo a GamesFolder o ruta completa
     public int Port = 47821;
     public string OnPassed = "papelera";       // papelera | borrar | mantener
@@ -112,7 +115,7 @@ public class Config
 
     // Nombre canónico de cada clave del .ini (la clave interna va en minúsculas).
     public static readonly Dictionary<string, string> IniKeys = new Dictionary<string, string> {
-        { "tema", "Tema" }, { "carpetajuegos", "CarpetaJuegos" }, { "archivopasados", "ArchivoPasados" }, { "puerto", "Puerto" },
+        { "tema", "Tema" }, { "carpetajuegos", "CarpetaJuegos" }, { "otrascarpetas", "OtrasCarpetas" }, { "archivopasados", "ArchivoPasados" }, { "puerto", "Puerto" },
         { "almarcarpasado", "AlMarcarPasado" }, { "limpiarcarpetas", "LimpiarCarpetas" }, { "sufijocarpeta", "SufijoCarpeta" },
         { "archivosbasura", "ArchivosBasura" }, { "pais", "Pais" }, { "idioma", "Idioma" }, { "navegador", "Navegador" }, { "maximizada", "Maximizada" }
     };
@@ -124,6 +127,11 @@ public class Config
         switch (k) {
             case "tema": v = v.ToLowerInvariant(); if (!Themes.Contains(v)) return null; Theme = v; return v;
             case "carpetajuegos": GamesFolder = v; return v;
+            case "otrascarpetas":
+                OtherFolders = v.Split('|').Select(s => s.Trim().Trim('"').TrimEnd('\\'))
+                    .Where(s => s != "" && s.IndexOfAny(Path.GetInvalidPathChars()) < 0 && s.IndexOfAny("*?".ToCharArray()) < 0)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                return string.Join("|", OtherFolders);
             case "archivopasados":
                 if (v == "" || v.IndexOfAny(Path.GetInvalidPathChars()) >= 0) return null; PasadosFile = v; return v;
             case "puerto": int p; if (!int.TryParse(v, out p) || p <= 1024 || p >= 65536) return null; Port = p; return v;
@@ -172,6 +180,11 @@ public class Config
             "; Ejemplo: CarpetaJuegos=D:\\Juegos\\Pendientes",
             "; También se puede elegir desde el botón 📁 de abajo a la derecha en la app.",
             "CarpetaJuegos=" + GamesFolder,
+            "; Otras carpetas de juegos, separadas por |  (por ejemplo la biblioteca de Steam).",
+            "; Solo se leen: Aurora nunca renombra, limpia ni borra nada dentro de ellas,",
+            "; y al marcar uno de sus juegos como pasado solo se oculta.",
+            "; Ejemplo: OtrasCarpetas=D:\\SteamLibrary\\steamapps\\common|E:\\Juegos\\GOG",
+            "OtrasCarpetas=" + string.Join("|", OtherFolders),
             "; Lista de juegos pasados (un título por línea).",
             "; Si no es una ruta completa, se guarda en la carpeta del programa (junto a este .ini).",
             "ArchivoPasados=" + PasadosFile,
@@ -387,7 +400,7 @@ public static class App
     }
 
     // ---------- Actualizaciones (solo si el programa está dentro de un clon de git) ----------
-    public const string AppVersion = "1.3";
+    public const string AppVersion = "1.4";
     static string GitExe;                       // null = sin git o sin .git: no hay actualizaciones
     static readonly object UpdLock = new object();
     static bool updBusy;
@@ -566,11 +579,113 @@ public static class App
         } catch (Exception ex) { Error("No pude crear el archivo de pasados " + PasadosPath + ": " + ex.Message); }
     }
 
+    // ---------- Otras carpetas (solo lectura) ----------
+    // Si se elige la biblioteca de Steam por arriba (D:\SteamLibrary o ...\steamapps), se baja a steamapps\common.
+    static string NormalizeExtra(string dir)
+    {
+        string full = Path.GetFullPath(dir).TrimEnd('\\');
+        foreach (var sub in new[] { @"steamapps\common", "common" }) {
+            string c = Path.Combine(full, sub);
+            if (Directory.Exists(c) && (sub != "common" || Path.GetFileName(full).Equals("steamapps", StringComparison.OrdinalIgnoreCase))) return c;
+        }
+        return full;
+    }
+
+    static bool SameOrInside(string a, string b) // a es b o está dentro de b
+    {
+        return (a.TrimEnd('\\') + "\\").StartsWith(b.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
+    }
+
+    static string CheckExtraFolder(string full)
+    {
+        string why = CheckGamesFolder(full);
+        if (why != null) return why;
+        // Ni repetidas ni una dentro de otra: así ninguna carpeta se recorre dos veces (sin recursividad)
+        foreach (var r in new[] { Root }.Concat(ExtraRoots()))
+            if (SameOrInside(full, r) || SameOrInside(r, full))
+                return "Esa carpeta ya está en la lista o se solapa con otra:\n" + r;
+        return null;
+    }
+
+    static IEnumerable<string> ExtraRoots()
+    {
+        return cfg.OtherFolders.Select(f => Path.GetFullPath(Path.Combine(AppDir, f)).TrimEnd('\\'));
+    }
+
+    static void SaveOtherFolders(IEnumerable<string> list)
+    {
+        string stored = cfg.Set("otrascarpetas", string.Join("|", list));
+        cfg.SetIniValue(AppDir, "OtrasCarpetas", stored);
+    }
+
+    static object AddOtherFolder()
+    {
+        string picked = FolderPicker.Pick("Añade otra carpeta de juegos (por ejemplo la biblioteca de Steam)", null);
+        if (picked == null) return new { cancelled = true };
+        string full = NormalizeExtra(picked);
+        lock (Lock) {
+            string why = CheckExtraFolder(full);
+            if (why != null) { Warn("Otra carpeta rechazada: " + full); return new { error = why.Replace("\n", " ") }; }
+            SaveOtherFolders(cfg.OtherFolders.Concat(new[] { full }));
+            Log("INFO", "Carpeta de juegos añadida (solo lectura): " + full);
+            Scan();
+            return new { folder = full, settings = Settings(), state = State() };
+        }
+    }
+
+    static object RemoveOtherFolder(string dir)
+    {
+        var keep = cfg.OtherFolders.Where(f => !string.Equals(f.TrimEnd('\\'), (dir ?? "").TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)).ToList();
+        if (keep.Count == cfg.OtherFolders.Length) return new { ok = false, error = "Esa carpeta no está en la lista" };
+        SaveOtherFolders(keep);
+        Log("INFO", "Carpeta de juegos quitada: " + dir);
+        Scan();
+        return new { ok = true, settings = Settings(), state = State() };
+    }
+
+    // Biblioteca de Steam: los appmanifest_*.acf de steamapps dan el AppId y el nombre de cada carpeta de common.
+    static Dictionary<string, Tuple<string, string>> SteamManifests(string root)
+    {
+        var map = new Dictionary<string, Tuple<string, string>>(StringComparer.OrdinalIgnoreCase);
+        if (!Path.GetFileName(root).Equals("common", StringComparison.OrdinalIgnoreCase)) return map;
+        string steamapps = Path.GetDirectoryName(root);
+        if (!Path.GetFileName(steamapps ?? "").Equals("steamapps", StringComparison.OrdinalIgnoreCase)) return map;
+        try {
+            foreach (var f in Directory.GetFiles(steamapps, "appmanifest_*.acf")) {
+                string t = File.ReadAllText(f, Encoding.UTF8);
+                Func<string, string> val = k => { var m = Regex.Match(t, "\"" + k + "\"\\s+\"([^\"]*)\"", RegexOptions.IgnoreCase); return m.Success ? m.Groups[1].Value : null; };
+                string id = val("appid"), dir = val("installdir"), name = val("name");
+                if (id != null && dir != null) map[dir] = Tuple.Create(id, string.IsNullOrEmpty(name) ? dir : name);
+            }
+        } catch (Exception ex) { Warn("No pude leer los manifiestos de Steam de " + steamapps + ": " + ex.Message); }
+        return map;
+    }
+
+    // Solo abre carpetas de la lista (la ruta llega de la página: no se abre cualquier cosa)
+    static object OpenOtherFolder(string dir)
+    {
+        string p = ExtraRoots().FirstOrDefault(f => string.Equals(f, (dir ?? "").TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+        if (p == null || !Directory.Exists(p)) return new { ok = false, error = "La carpeta no existe" };
+        Process.Start("explorer.exe", "\"" + p + "\"");
+        return new { ok = true };
+    }
+
+    static string GameDir(string id)
+    {
+        GameEntry g;
+        return Path.Combine(db.Games.TryGetValue(id, out g) && g.Root != null ? g.Root : Root, id);
+    }
+
     static object PickGamesFolder()
     {
         string picked = FolderPicker.Pick("Elige la carpeta de tus juegos", Root);
         if (picked == null) return new { cancelled = true };
         string why = CheckGamesFolder(picked);
+        if (why == null) {
+            string full = Path.GetFullPath(picked).TrimEnd('\\');
+            foreach (var r in ExtraRoots())
+                if (SameOrInside(full, r) || SameOrInside(r, full)) { why = "Esa carpeta ya está en \"Otras carpetas\" o se solapa con una de ellas:\n" + r; break; }
+        }
         if (why != null) { Warn("Carpeta de juegos rechazada: " + picked); return new { error = why.Replace("\n", " ") }; }
         lock (Lock) {
             SaveGamesFolder(picked);
@@ -589,7 +704,9 @@ public static class App
     static object Settings()
     {
         return new {
-            gamesFolder = Root, pasadosFile = cfg.PasadosFile, pasadosPath = PasadosPath, theme = cfg.Theme, onPassed = cfg.OnPassed,
+            gamesFolder = Root, otherFolders = ExtraRoots().Select(f => new { path = f, exists = Directory.Exists(f),
+                steam = Path.GetFileName(f).Equals("common", StringComparison.OrdinalIgnoreCase) }).ToArray(),
+            pasadosFile = cfg.PasadosFile, pasadosPath = PasadosPath, theme = cfg.Theme, onPassed = cfg.OnPassed,
             cleanFolders = cfg.CleanFolders, junkFiles = string.Join("|", cfg.JunkFiles),
             country = cfg.SteamCountry, language = cfg.SteamLanguage, browser = cfg.Browser, maximized = cfg.Maximized,
             iniPath = Path.Combine(AppDir, Config.FileName), logsPath = Path.Combine(DataDir, "logs"),
@@ -663,8 +780,15 @@ public static class App
     // Perfil de Edge propio: la ventana de Aurora no se mezcla con tu Edge normal.
     static string EdgeProfile { get { return Path.Combine(DataDir, "edge-perfil"); } }
 
+    // Aurora lo abre el usuario con un clic, así que Windows le deja poner una ventana delante; la ventana
+    // la crea Edge (a veces un proceso de Edge que ya estaba abierto), que no tiene ese permiso y se quedaría
+    // detrás. Con esto Aurora le cede su permiso antes de abrirla.
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int processId);
+    const int ASFW_ANY = -1;
+
     static void OpenWindow()
     {
+        try { AllowSetForegroundWindow(ASFW_ANY); } catch { }
         string url = "http://127.0.0.1:" + cfg.Port + "/";
         if (cfg.Browser == "edge") {
             try {
@@ -751,8 +875,9 @@ public static class App
                     Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Serialize(result)));
                     return;
                 }
-                if (path == "/api/pickfolder" || path == "/api/customimage") { // el diálogo puede tardar: fuera del candado
-                    result = path == "/api/pickfolder" ? PickGamesFolder() : CustomImage(Arg(args, "id"), Arg(args, "passed") == "1");
+                if (path == "/api/pickfolder" || path == "/api/customimage" || path == "/api/addfolder") { // el diálogo puede tardar: fuera del candado
+                    result = path == "/api/pickfolder" ? PickGamesFolder() : path == "/api/addfolder" ? AddOtherFolder()
+                           : CustomImage(Arg(args, "id"), Arg(args, "passed") == "1");
                     Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Serialize(result)));
                     return;
                 }
@@ -773,6 +898,8 @@ public static class App
                         case "/api/settings": result = Settings(); break;
                         case "/api/setsetting": result = SetSetting(Arg(args, "key"), Arg(args, "value")); break;
                         case "/api/open": OpenPath(Arg(args, "what")); result = new { ok = true }; break;
+                        case "/api/removefolder": result = RemoveOtherFolder(Arg(args, "path")); break;
+                        case "/api/openfolderpath": result = OpenOtherFolder(Arg(args, "path")); break;
                         case "/api/quit":
                             Log("INFO", "Se ha abierto otra copia del programa: cierro esta");
                             Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"));
@@ -919,12 +1046,68 @@ public static class App
             || File.Exists(Path.Combine(dir, "src", Config.LegacyName + ".cs"));
     }
 
+    // Recorre la carpeta principal y luego las demás. Siempre un solo nivel: cada subcarpeta directa es un juego.
     static void Scan()
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var dir in Directory.GetDirectories(Root)) {
+        ScanRoot(Root, true, seen);
+        foreach (var extra in ExtraRoots()) {
+            if (!Directory.Exists(extra)) {
+                if (!skippedLogged.Contains(extra)) { skippedLogged.Add(extra); Warn("Otra carpeta de juegos no encontrada (¿disco desconectado?): " + extra); }
+                continue;
+            }
+            if (SameOrInside(extra, Root) || SameOrInside(Root, extra)) {
+                if (!skippedLogged.Contains(extra)) { skippedLogged.Add(extra); Warn("Ignoro " + extra + ": se solapa con la carpeta principal"); }
+                continue;
+            }
+            ScanRoot(extra, false, seen);
+        }
+        // Fuera lo que ya no existe o ya no cuenta como juego (p. ej. una carpeta que resultó ser el programa)
+        foreach (var k in db.Games.Keys.ToList())
+            if (!seen.Contains(k)) { db.Games.Remove(k); exeNamesCache.Remove(k); }
+        SaveDb();
+    }
+
+    // Carpetas de Steam que no son juegos
+    static readonly string[] SteamNonGames = { "steamworks shared", "steamvr", "steam controller configs", "steam linux runtime", "proton" };
+
+    // principal = la carpeta de juegos de siempre (se limpia según el .ini); las demás solo se leen.
+    static void ScanRoot(string root, bool principal, HashSet<string> seen)
+    {
+        string[] dirs;
+        try { dirs = Directory.GetDirectories(root); }
+        catch (Exception ex) { Error("No puedo leer la carpeta de juegos " + root + ": " + ex.Message); return; }
+        var steam = principal ? new Dictionary<string, Tuple<string, string>>() : SteamManifests(root);
+        bool isSteamLib = steam.Count > 0;
+        foreach (var dir in dirs) {
             string name = Path.GetFileName(dir);
             if (name.StartsWith("_") || name.StartsWith(".")) continue;
+            if (!principal) {
+                string low = name.ToLowerInvariant();
+                if (SteamNonGames.Any(s => low.StartsWith(s))) continue;
+                if (isSteamLib && !steam.ContainsKey(name)) continue;   // restos de juegos desinstalados
+                if (seen.Contains(name)) {
+                    if (!skippedLogged.Contains(dir)) { skippedLogged.Add(dir); Warn("[" + name + "] Ignorada en " + root + ": ya hay un juego con ese nombre en otra carpeta"); }
+                    continue;
+                }
+                if (IsProgramFolder(dir)) continue;
+                Tuple<string, string> man; steam.TryGetValue(name, out man);
+                GameEntry e;
+                if (!db.Games.TryGetValue(name, out e)) {
+                    e = new GameEntry { Title = man != null ? man.Item2 : PrettyName(name) }; db.Games[name] = e;
+                    Log("INFO", "Juego nuevo: " + name + " (en " + root + (man != null ? ", Steam " + man.Item1 : "") + ")");
+                }
+                if (!string.Equals(e.Root, root, StringComparison.OrdinalIgnoreCase)) { e.Root = root; e.Exe = null; exeNamesCache.Remove(name); }
+                e.Steam = man != null;
+                if (man != null && string.IsNullOrEmpty(e.AppId)) e.AppId = man.Item1;
+                if (string.IsNullOrEmpty(e.Exe) || !File.Exists(Path.Combine(dir, e.Exe))) {
+                    e.Exe = DetectExe(dir);
+                    if (e.Exe == null && !e.Steam) Error("[" + name + "] No encuentro ningún .exe jugable en la carpeta (hasta 3 niveles)");
+                }
+                if (string.IsNullOrEmpty(e.AppId)) e.AppId = FindLocalAppId(dir);
+                seen.Add(name);
+                continue;
+            }
             if (ProgramDirs.Contains(name.ToLowerInvariant()) && string.Equals(Root.TrimEnd('\\'), AppDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) continue;
             if (IsProgramFolder(dir)) {
                 if (!skippedLogged.Contains(dir)) { skippedLogged.Add(dir); Log("INFO", "[" + name + "] Ignorada: es la carpeta de Aurora (o una copia)"); }
@@ -959,6 +1142,7 @@ public static class App
             GameEntry g;
             if (!db.Games.TryGetValue(name, out g)) { g = new GameEntry { Title = PrettyName(name) }; db.Games[name] = g; Log("INFO", "Juego nuevo: " + name + (g.Title != name ? " (como \"" + g.Title + "\")" : "")); }
             else if (g.Img == null && g.Title == name) g.Title = PrettyName(name);   // los de antes, sin portada: también con el nombre limpio
+            if (g.Root != null) { g.Root = null; g.Exe = null; g.Steam = false; exeNamesCache.Remove(name); } // estaba en otra carpeta
             string gameDir = Path.Combine(Root, name);
             if (string.IsNullOrEmpty(g.Exe) || !File.Exists(Path.Combine(gameDir, g.Exe))) {
                 g.Exe = DetectExe(gameDir);
@@ -967,10 +1151,6 @@ public static class App
             if (string.IsNullOrEmpty(g.AppId)) g.AppId = FindLocalAppId(gameDir);
             seen.Add(name);
         }
-        // Fuera lo que ya no existe o ya no cuenta como juego (p. ej. una carpeta que resultó ser el programa)
-        foreach (var k in db.Games.Keys.ToList())
-            if (!seen.Contains(k)) db.Games.Remove(k);
-        SaveDb();
     }
     static readonly HashSet<string> skippedLogged = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -1047,7 +1227,7 @@ public static class App
             .OrderBy(kv => kv.Value.Title, StringComparer.OrdinalIgnoreCase)
             .Select(kv => new {
                 id = kv.Key, title = kv.Value.Title,
-                img = ImgUrl(kv.Value.Img), tried = kv.Value.ImageTried, hasExe = kv.Value.Exe != null
+                img = ImgUrl(kv.Value.Img), tried = kv.Value.ImageTried, hasExe = kv.Value.Exe != null || kv.Value.Steam
             }).ToList();
         var passed = Enumerable.Reverse(pasados).Select(t => {
             PassedEntry p; db.Passed.TryGetValue(Norm(t), out p);
@@ -1065,8 +1245,18 @@ public static class App
     static object Launch(string id)
     {
         GameEntry g;
-        if (!db.Games.TryGetValue(id, out g) || g.Exe == null) { Error("[" + id + "] Jugar: no encuentro el ejecutable"); return new { ok = false, error = "No encuentro el ejecutable" }; }
-        string exe = Path.Combine(Root, id, g.Exe);
+        if (!db.Games.TryGetValue(id, out g)) return new { ok = false, error = "Juego desconocido" };
+        // Juegos de la biblioteca de Steam: los abre Steam (actualizaciones, nube, DRM...)
+        if (g.Steam && !string.IsNullOrEmpty(g.AppId) && Regex.IsMatch(g.AppId, @"^\d+$")) {
+            try { Process.Start("steam://rungameid/" + g.AppId); }
+            catch (Exception ex) { Error("[" + id + "] Jugar con Steam: " + ex.Message); return new { ok = false, error = "No pude abrir Steam: " + ex.Message }; }
+            Log("INFO", "[" + id + "] Jugar con Steam: " + g.AppId);
+            g.LastPlayed = DateTime.Now.ToString("o");
+            SaveDb();
+            return new { ok = true };
+        }
+        if (g.Exe == null) { Error("[" + id + "] Jugar: no encuentro el ejecutable"); return new { ok = false, error = "No encuentro el ejecutable" }; }
+        string exe = Path.Combine(GameDir(id), g.Exe);
         if (!File.Exists(exe)) { Error("[" + id + "] Jugar: no existe " + exe); return new { ok = false, error = "No existe " + g.Exe }; }
         try { Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = true }); }
         catch (Exception ex) { Error("[" + id + "] Jugar: no pude arrancar " + exe + ": " + ex.Message); return new { ok = false, error = "No pude arrancarlo: " + ex.Message }; }
@@ -1084,7 +1274,7 @@ public static class App
         string[] names;
         if (!exeNamesCache.TryGetValue(id, out names)) {
             try {
-                names = Directory.GetFiles(Path.Combine(Root, id), "*.exe", SearchOption.AllDirectories)
+                names = Directory.GetFiles(GameDir(id), "*.exe", SearchOption.AllDirectories)
                     .Select(f => Path.GetFileNameWithoutExtension(f))
                     .Where(n => !ExeBlacklist.Any(b => n.ToLowerInvariant().Contains(b)))
                     .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -1153,7 +1343,7 @@ public static class App
 
     static object OpenFolder(string id)
     {
-        string dir = Path.Combine(Root, id);
+        string dir = GameDir(id);
         if (!db.Games.ContainsKey(id) || !Directory.Exists(dir)) return new { ok = false, error = "La carpeta ya no existe" };
         Process.Start("explorer.exe", "\"" + dir + "\"");
         return new { ok = true };
@@ -1173,9 +1363,11 @@ public static class App
         if (IsRunning(id)) return new { ok = false, error = "Cierra el juego antes de marcarlo como pasado" };
 
         // Primero la carpeta (según AlMarcarPasado): si falla (archivo en uso...), no se marca nada.
-        string dir = Path.Combine(Root, id);
+        // Las otras carpetas son de solo lectura: sus juegos solo se ocultan, nunca se borran.
+        string dir = GameDir(id);
+        bool readOnly = g.Root != null;
         if (IsProgramFolder(dir)) { Error("[" + id + "] Pasado: rechazado, es la carpeta del propio programa"); return new { ok = false, error = "Esa carpeta es la de Aurora: no se puede borrar" }; }
-        if (cfg.OnPassed != "mantener" && Directory.Exists(dir)) {
+        if (!readOnly && cfg.OnPassed != "mantener" && Directory.Exists(dir)) {
             try {
                 Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(dir,
                     Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
@@ -1186,7 +1378,7 @@ public static class App
                 return new { ok = false, error = "No pude eliminar la carpeta: " + ex.Message };
             }
         }
-        Log("INFO", "[" + id + "] Marcado como pasado (" + cfg.OnPassed + ")");
+        Log("INFO", "[" + id + "] Marcado como pasado (" + (readOnly ? "otra carpeta: solo se oculta" : cfg.OnPassed) + ")");
 
         AppendPasado(g.Title);
         db.Passed[Norm(g.Title)] = new PassedEntry { AppId = g.AppId, Img = g.Img, ImageTried = !string.IsNullOrEmpty(g.Img) };

@@ -73,6 +73,10 @@ Si descargas Aurora de nuevo en otra carpeta, copia dentro tu `MelloIncrementale
    - escribiéndola en `CarpetaJuegos` del `.ini`, por ejemplo `CarpetaJuegos=D:\Juegos\Pendientes`, y volviendo a abrir el programa.
 
    Si la carpeta configurada no existe, al arrancar te ofrece elegir otra. No se permiten carpetas del sistema, la raíz de un disco ni las carpetas de usuario, porque la limpieza renombra carpetas y borra archivos.
+3. Opcional: añade **otras carpetas de juegos** en **⚙ Ajustes → Biblioteca → ＋ Añadir carpeta…** (o en `OtrasCarpetas` del `.ini`, separadas por `|`). Por ejemplo, otra carpeta con más juegos o la biblioteca de Steam.
+   - Igual que la principal, solo se miran sus subcarpetas directas: no se busca más adentro, y no se permite añadir una carpeta que esté dentro de otra de la lista.
+   - Son de solo lectura: Aurora nunca renombra, limpia ni borra nada en ellas. Al marcar uno de sus juegos como pasado, solo se oculta.
+   - Si eliges la biblioteca de Steam (`SteamLibrary`, `steamapps` o `steamapps\common`), Aurora lee el nombre y el AppID de cada juego de los manifiestos de Steam. Esos juegos se abren con Steam y sus portadas siempre aciertan. Las carpetas de herramientas de Steam y los restos de juegos desinstalados se ignoran.
 
 La rueda **⚙ Ajustes** agrupa por secciones las opciones más habituales (Biblioteca, Al pasarte un juego, Limpieza, Steam, Ventana) y los **Créditos**; cada cambio se guarda al momento en el `.ini`. Cada opción del `.ini` lleva una explicación. Puedes cambiar el tema, el archivo de pasados, qué hacer al marcar un juego como pasado (`papelera`, `borrar` o `mantener`), las reglas de limpieza, el país y el idioma de Steam, y el navegador.
 
