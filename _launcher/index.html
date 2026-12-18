@@ -131,8 +131,12 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   .wanted{cursor:pointer}
   .wanted:hover .art{box-shadow:0 20px 40px #000,0 0 0 1px color-mix(in srgb,var(--ok) 55%,transparent)}
   /* Caja para añadir un pendiente: al final de la lista, con el mismo tamaño */
-  .addtile .art{display:grid; place-items:center; background:transparent; box-shadow:none; border:2px dashed #ffffff30; color:#ffffff80;
-    font-size:34px; font-weight:300; transition:border-color .2s, color .2s, background .2s}
+  .addtile .art{background:transparent; box-shadow:none; border:2px dashed #ffffff30; color:#ffffff80; box-sizing:border-box;
+    transition:border-color .2s, color .2s, background .2s}
+  /* La cruz se dibuja (no es un carácter): así queda en el centro exacto con cualquier fuente */
+  .addtile .art::before, .addtile .art i{content:""; position:absolute; left:50%; top:50%; width:30px; height:3px; border-radius:2px;
+    background:currentColor; transform:translate(-50%,-50%)}
+  .addtile .art i{transform:translate(-50%,-50%) rotate(90deg)}
   .addtile:hover .art{border-color:var(--ok); color:var(--ok); background:color-mix(in srgb,var(--ok) 8%,transparent)}
   .tile .badge{position:absolute; left:8px; top:8px; z-index:2; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700;
     background:var(--grad); color:var(--ink); pointer-events:none}
@@ -233,7 +237,11 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   h2.second{position:relative; z-index:5}
   .addp{all:unset; cursor:pointer; width:22px; height:22px; margin-left:4px; align-self:center; display:grid; place-items:center;
     border:1.5px solid #ffffff55; border-radius:5px; transform:rotate(45deg); transition:.2s; color:#d1d1d6}
-  .addp span{transform:rotate(-45deg); font-size:17px; font-weight:600; line-height:1; margin-top:-1px}
+  /* La cruz del rombo se dibuja (el carácter + no queda centrado igual en todas las fuentes) */
+  .addp span{position:relative; width:11px; height:11px; font-size:0; transform:rotate(-45deg)}
+  .addp span::before, .addp span::after{content:""; position:absolute; left:50%; top:50%; width:11px; height:2px; border-radius:1px;
+    background:currentColor; transform:translate(-50%,-50%)}
+  .addp span::after{transform:translate(-50%,-50%) rotate(90deg)}
   .addp:hover, .addp.on{border-color:var(--ok); color:var(--ok); background:color-mix(in srgb,var(--ok) 10%,transparent); box-shadow:0 0 14px color-mix(in srgb,var(--ok) 33%,transparent); transform:rotate(135deg)}
   .addp:hover span, .addp.on span{transform:rotate(-135deg)}
   .addbox{position:absolute; left:0; top:calc(100% + 10px); width:min(460px,90vw); padding:12px; border-radius:16px; font-size:14px; font-weight:400;
@@ -743,7 +751,7 @@ function passedTile(g, isNew){
 // Caja ＋ al final de Pendientes: abre el buscador para apuntar un juego
 const addTile = document.createElement("div");
 addTile.className = "tile addtile"; addTile.title = "Añadir un juego que quieres jugar";
-addTile.innerHTML = `<div class="art">＋</div>`;
+addTile.innerHTML = `<div class="art"><i></i></div>`;
 addTile.addEventListener("click", e => { e.stopPropagation(); openAdd("wanted"); });
 function wantedTile(g){
   const el = document.createElement("div");
