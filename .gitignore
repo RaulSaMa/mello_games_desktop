@@ -8,3 +8,6 @@ MelloIncrementales.ini
 # Datos generados en tiempo de ejecución: solo se versiona la interfaz
 _launcher/*
 !_launcher/index.html
+
+# Notas de contexto para Claude: solo locales
+CLAUDE.md
