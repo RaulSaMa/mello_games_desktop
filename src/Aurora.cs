@@ -1,4 +1,4 @@
-﻿// Aurora: lanzador local de juegos pendientes.
+// Aurora: lanzador local de juegos pendientes.
 // Servidor HTTP mínimo en 127.0.0.1 que sirve la interfaz (_launcher\index.html)
 // y abre una ventana de Edge en modo aplicación. Se cierra solo al cerrar la ventana.
 using System;
