@@ -411,7 +411,7 @@ public static class App
     }
 
     // ---------- Actualizaciones (solo si el programa está dentro de un clon de git) ----------
-    public const string AppVersion = "1.6";
+    public const string AppVersion = "1.7";
     static string GitExe;                       // null = sin git o sin .git: no hay actualizaciones
     static readonly object UpdLock = new object();
     static bool updBusy;
@@ -794,6 +794,19 @@ public static class App
         new Thread(() => { pageGone.WaitOne(3000); Thread.Sleep(200); Environment.Exit(0); }).Start();
     }
 
+    // Al cerrar la ventana, la página avisa con /api/closing. Si en 5 s no vuelve a llegar ninguna petición
+    // (una recarga sí las manda), Aurora se cierra. Así no se queda en segundo plano hasta el vigilante (150 s).
+    static DateTime closingAt = DateTime.MinValue;
+    static void PageClosing()
+    {
+        closingAt = DateTime.Now;
+        DateTime mark = closingAt;
+        new Thread(() => {
+            Thread.Sleep(5000);
+            if (lastPing <= mark && !updBusy) { Log("INFO", "Ventana cerrada: salgo"); Environment.Exit(0); }
+        }) { IsBackground = true }.Start();
+    }
+
     // Perfil de Edge propio: la ventana de Aurora no se mezcla con tu Edge normal.
     static string EdgeProfile { get { return Path.Combine(DataDir, "edge-perfil"); } }
 
@@ -964,6 +977,7 @@ public static class App
                             return;
                         case "/api/alive": result = new { id = InstanceId, quit = quitting }; break;
                         case "/api/bye": pageGone.Set(); result = new { ok = true }; break;
+                        case "/api/closing": PageClosing(); result = new { ok = true }; break;
                         case "/api/log": Log(Arg(args, "level") == "error" ? "ERROR-WEB" : "AVISO-WEB", Arg(args, "msg")); result = new { ok = true }; break;
                         case "/api/reload": Scan(); result = State(); break;
                         case "/api/launch": result = Launch(Arg(args, "id")); break;
