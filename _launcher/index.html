@@ -6,7 +6,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230B1030'/%3E%3Cstop offset='1' stop-color='%232A1760'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%2338BDF8'/%3E%3Cstop offset='1' stop-color='%23A78BFA'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='256' height='256' rx='56' fill='url(%23a)'/%3E%3Cpath d='M34 178C78 96 128 160 222 76' stroke='url(%23b)' stroke-width='40' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='70' cy='62' r='12' fill='%23fff'/%3E%3C/svg%3E">
 <script>
 // Tema sin parpadeo al abrir. "ciclo" = pasa por los cuatro temas, uno tras otro (ver applyTheme)
-const CYCLE = ["boreal", "clasica", "lavanda", "monograma"], CYCLE_MS = 60e3;   // 1 minuto por tema = duración de la transición (ver CSS)
+const CYCLE = ["boreal", "clasica", "lavanda", "monograma"], CYCLE_MS = 30e3;   // 30 s por tema = duración de la transición (ver CSS)
 const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
 (() => { const t = localStorage.getItem("tema") || "boreal", h = document.documentElement;
   if(t === "ciclo"){ h.dataset.theme = cycleNow(); h.dataset.cycle = "1"; } else h.dataset.theme = t; })();
@@ -35,10 +35,10 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
     --g1:#A5F3FC; --g2:#C4B5FD; --b1:#7C3AED; --b2:#67E8F9; --b3:#8B5CF6; }
   html[data-theme="monograma"]{ --bg:#000; --tile:#18181F; --text:#FAFAFA; --ok:#67E8F9; --ok-hi:#A5F3FC; --ok2:#C084FC; --ink:#0A0A12;
     --g1:#67E8F9; --g2:#C084FC; --b1:#67E8F9; --b2:#C084FC; --b3:#6366F1; }
-  /* Tema ciclo: siempre en transición. Cada minuto pasa al siguiente tema y la mezcla dura ese mismo minuto,
-     así nunca se queda quieto (vuelta completa: 4 minutos). Si cambias CYCLE_MS, cambia también este tiempo. */
-  html[data-cycle]{ transition:--bg 60s linear, --tile 60s linear, --text 60s linear, --ok 60s linear, --ok-hi 60s linear,
-    --ok2 60s linear, --ink 60s linear, --g1 60s linear, --g2 60s linear, --b1 60s linear, --b2 60s linear, --b3 60s linear }
+  /* Tema ciclo: siempre en transición. Cada 30 s pasa al siguiente tema y la mezcla dura esos mismos 30 s,
+     así nunca se queda quieto (vuelta completa: 2 minutos). Si cambias CYCLE_MS, cambia también este tiempo. */
+  html[data-cycle]{ transition:--bg 30s linear, --tile 30s linear, --text 30s linear, --ok 30s linear, --ok-hi 30s linear,
+    --ok2 30s linear, --ink 30s linear, --g1 30s linear, --g2 30s linear, --b1 30s linear, --b2 30s linear, --b3 30s linear }
   *{box-sizing:border-box}
   html,body{height:100%}
   body{margin:0; overflow:hidden; color:var(--text); background:var(--bg); transition:background .5s; display:flex; flex-direction:column;
@@ -515,7 +515,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
           <button class="opt" data-v="boreal"><i class="sw" style="background:linear-gradient(90deg,#0B1030 0 34%,#38BDF8 34% 67%,#A78BFA 67%)"></i><b>Noche boreal</b><span>Azul marino, celeste y lila.</span></button>
           <button class="opt" data-v="lavanda"><i class="sw" style="background:linear-gradient(90deg,#120B24 0 34%,#7C3AED 34% 67%,#A5F3FC 67%)"></i><b>Amanecer lavanda</b><span>Morado con brillo celeste.</span></button>
           <button class="opt" data-v="monograma"><i class="sw" style="background:linear-gradient(90deg,#0A0A12 0 34%,#67E8F9 34% 67%,#C084FC 67%)"></i><b>Monograma</b><span>Negro con celeste y violeta.</span></button>
-          <button class="opt" data-v="ciclo"><i class="sw cyc"></i><b>Ciclo boreal</b><span>Siempre en movimiento: va fundiendo un tema con el siguiente (un minuto por tema, vuelta completa en 4).</span></button>
+          <button class="opt" data-v="ciclo"><i class="sw cyc"></i><b>Ciclo boreal</b><span>Siempre en movimiento: va fundiendo un tema con el siguiente (30 segundos por tema, vuelta completa en 2 minutos).</span></button>
         </div>
       </div>
     </div>
