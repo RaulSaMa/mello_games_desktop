@@ -518,27 +518,22 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
           <button class="opt" data-v="ciclo"><i class="sw cyc"></i><b>Ciclo boreal</b><span>Siempre en movimiento: va fundiendo un tema con el siguiente (30 segundos por tema, vuelta completa en 2 minutos).</span></button>
         </div>
       </div>
-    </div>
-
-    <div class="set-page" data-p="ventana">
-      <h3>Ventana</h3>
-      <p class="lead">Aspecto y forma de abrir el programa.</p>
       <div class="field">
         <label for="sParticles">Estrellas del fondo <span id="sParticlesVal" class="rangeval"></span></label>
         <input type="range" id="sParticles" class="range" min="0" max="1000" step="10">
         <div class="hint">De ninguna a diez veces más que lo normal (100 %). Se ve al momento mientras arrastras.</div>
       </div>
+    </div>
+
+    <div class="set-page" data-p="ventana">
+      <h3>Ventana</h3>
+      <p class="lead">Forma de abrir el programa.</p>
       <div class="field">
         <label>Abrir en</label>
         <div class="seg" data-k="navegador"><button data-v="edge">Ventana propia (Edge)</button><button data-v="predeterminado">Navegador predeterminado</button></div>
       </div>
       <div class="switch"><div><b>Abrir maximizada</b><span>Si no, se abre a 1500×950.</span></div><button class="tgl" data-k="maximizada"></button></div>
       <div class="note">“Abrir en” y “Abrir maximizada” se aplican la próxima vez que abras el programa.</div>
-      <div class="field">
-        <label>Avanzado</label>
-        <div class="row"><button class="btn" data-open="ini">📝 Editar Aurora.ini</button><button class="btn" data-open="logs">📄 Ver logs</button></div>
-        <div class="hint">El puerto y la regla de nombres de carpeta solo se cambian en el .ini.</div>
-      </div>
     </div>
 
     <div class="set-page credits" data-p="creditos">
@@ -944,7 +939,7 @@ document.addEventListener("mouseout", e => {
 });
 
 // Fondo: polvo de estrellas lento y tenue
-// Cantidad: % de la normal (Ajustes → Ventana, Particulas= en el .ini; se recuerda también aquí para no parpadear)
+// Cantidad: % de la normal (Ajustes → Temas, Particulas= en el .ini; se recuerda también aquí para no parpadear)
 let setStarDensity = () => {};
 (() => {
   const c = $("#stars"), ctx = c.getContext("2d"); let W, H, stars = [];
