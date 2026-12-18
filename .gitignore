@@ -12,6 +12,7 @@ MelloIncrementales.ini
 # Datos generados en tiempo de ejecución: solo se versiona la interfaz
 bin/*
 !bin/index.html
+!bin/HISTORIAL.md
 # Restos de la carpeta de antes (hasta la 1.19): Aurora los pasa solos a bin
 _launcher/
 
