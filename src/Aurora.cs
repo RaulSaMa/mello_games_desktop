@@ -411,7 +411,7 @@ public static class App
     }
 
     // ---------- Actualizaciones (solo si el programa está dentro de un clon de git) ----------
-    public const string AppVersion = "1.9";
+    public const string AppVersion = "1.10";
     static string GitExe;                       // null = sin git o sin .git: no hay actualizaciones
     static readonly object UpdLock = new object();
     static bool updBusy;
@@ -1629,10 +1629,18 @@ public static class App
         if (Norm(steamName) == Norm(want)) return 1;
         Func<string, HashSet<string>> words = x => new HashSet<string>(Regex.Split((x ?? "").ToLowerInvariant(), "[^a-z0-9]+")
             .Where(w => w != "" && w != "the" && w != "of" && w != "and" && w != "edition"));
-        var a = words(steamName); var b = words(want);
+        Func<string, string> roman = w => { int i = Array.IndexOf(Romans, w); return i >= 0 ? (i + 2).ToString() : w; };   // II → 2
+        var a = new HashSet<string>(words(steamName).Select(roman)); var b = new HashSet<string>(words(want).Select(roman));
         if (a.Count == 0 || b.Count == 0) return 0;
-        return 2.0 * a.Intersect(b).Count() / (a.Count + b.Count);
+        double score = 2.0 * a.Intersect(b).Count() / (a.Count + b.Count);
+        // Número de entrega distinto = otro juego de la saga ("Kingdom Hearts IV" no es "Kingdom Hearts 358/2"):
+        // un número que tiene la tienda y no el buscado, o al revés (salvo los años).
+        bool extraInStore = a.Any(w => Regex.IsMatch(w, @"^\d+$") && !b.Contains(w) && !Regex.IsMatch(w, @"^(19[89]\d|20\d\d)$"));
+        bool extraInWant = b.Any(w => Regex.IsMatch(w, @"^\d+$") && !a.Contains(w) && !Regex.IsMatch(w, @"^(19[89]\d|20\d\d)$"));
+        if (extraInStore || extraInWant) score = Math.Min(score, 0.45);
+        return score;
     }
+    static readonly string[] Romans = { "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x" };
 
     // Busca en Steam probando de la versión más completa del nombre a la más corta, y se queda con el
     // resultado que más se parezca. Si nada se parece lo bastante, no elige ninguno (mejor sin portada que
