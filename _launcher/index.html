@@ -76,6 +76,11 @@
   .tile:hover .chip-btn{opacity:1; transform:none}
   .done{right:8px} .done:hover{background:var(--ok); color:var(--ink)}
   .info{left:8px; width:26px; height:26px; padding:0; display:grid; place-items:center; font-size:14px} .info:hover{background:#fff; color:#000}
+  /* Juego en portada: borde con el color del tema; si está en marcha, además late suave */
+  .tile.current .art{box-shadow:0 0 0 3px var(--ok), 0 0 22px color-mix(in srgb,var(--ok) 45%,transparent), 0 8px 20px #000}
+  .tile.current:hover .art{box-shadow:0 0 0 3px var(--ok-hi), 0 0 28px color-mix(in srgb,var(--ok) 55%,transparent), 0 30px 60px #000}
+  .tile.current.running .art{animation:curglow 2.4s ease-in-out infinite}
+  @keyframes curglow{50%{box-shadow:0 0 0 3px var(--ok-hi), 0 0 34px color-mix(in srgb,var(--ok) 65%,transparent), 0 8px 20px #000}}
   .tile.launching .art{animation:pulse .9s}
   @keyframes pulse{50%{box-shadow:0 0 0 5px #ffffffaa,0 30px 60px #000}}
 
@@ -521,7 +526,9 @@ function pendingTile(g){
   const el=document.createElement("div");
   el.dataset.id = g.id; el.title = g.title;
   const loading = !g.img && !g.tried;
-  el.className = "tile pending" + (g.img ? "" : " noimg") + (loading ? " loading" : "");
+  const cur = state.playing?.id === g.id;
+  el.className = "tile pending" + (g.img ? "" : " noimg") + (loading ? " loading" : "")
+    + (cur ? " current" + (state.playing.running ? " running" : "") : "");
   el.innerHTML = (g.img
     ? `<div class="art"><img src="${g.img}" alt=""></div>`
     : `<div class="art">${loading ? "" : `<b>${esc(g.title)}</b>`}</div>`)
@@ -582,7 +589,9 @@ async function refreshPlaying(){
   const a = state.playing, b = r.playing;
   state.playing = b;
   if(a?.id !== b?.id){ render(); return; }
-  if(a?.running !== b?.running){ renderPlaying(); fit(); return; }
+  if(a?.running !== b?.running){
+    document.querySelector(`#pending [data-id="${CSS.escape(b.id)}"]`)?.classList.toggle("running", !!b.running);
+    renderPlaying(); fit(); return; }
   if(b && !b.running){ const s = $("#playing .st"); if(s) s.textContent = "Última partida · " + ago(b.lastPlayed); }
 }
 
@@ -707,8 +716,8 @@ document.addEventListener("keydown", e => { if(e.key === "Escape"){
 
 // ---------- render + ajuste a pantalla ----------
 function render(newPassedTitle){
-  const pid = state.playing?.id;
-  const pend = state.pending.filter(g => g.id !== pid);
+  // El juego en portada se queda en su sitio de la cuadrícula; solo se marca con un borde (clase .current)
+  const pend = state.pending;
   $("#pending").replaceChildren(...pend.map(pendingTile));
   $("#passed").replaceChildren(...state.passed.map(g => passedTile(g, g.title === newPassedTitle)));
   if(!pend.length) $("#pending").innerHTML = `<p class="empty">No hay más pendientes. ¡A por más!</p>`;
