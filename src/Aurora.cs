@@ -411,7 +411,7 @@ public static class App
     }
 
     // ---------- Actualizaciones (solo si el programa está dentro de un clon de git) ----------
-    public const string AppVersion = "1.8";
+    public const string AppVersion = "1.9";
     static string GitExe;                       // null = sin git o sin .git: no hay actualizaciones
     static readonly object UpdLock = new object();
     static bool updBusy;
@@ -1521,22 +1521,50 @@ public static class App
 
         string img = null, steamName = null;
         string who = "[" + (passed ? "pasado: " : "") + id + "] Imagen: ";
-        // Orden: Steam → GOG → Epic, primero con el nombre de la carpeta y luego con los nombres que se leen
-        // dentro (ejecutable, package.json…); si nada, SteamGridDB (solo la portada).
-        List<string> alts = null;
-        try {
-            if (string.IsNullOrEmpty(appId)) {
-                appId = FindInStores(searchTerm, who);
-                if (appId == null && g != null) {
-                    alts = AltNames(id, g);
-                    foreach (var alt in alts) {
-                        Log("INFO", who + "pruebo con \"" + alt + "\", sacado de los archivos del juego");
-                        appId = FindInStores(alt, who);
-                        if (appId != null) break;
-                    }
-                }
+        // Orden: con el nombre de la carpeta, Steam → GOG → Epic → SteamGridDB (solo la portada).
+        // Solo si nada de eso da resultado, se prueba con los nombres que se leen dentro (ejecutable,
+        // package.json…), exigiendo más parecido: dentro puede haber un emulador u otro programa.
+        bool noStore = appId == NoStore, searched = false;
+        if (noStore) Log("INFO", who + "marcado como \"no está en ninguna tienda\": solo SteamGridDB");
+        else if (string.IsNullOrEmpty(appId)) { appId = FindInStores(searchTerm, who, 0.5); searched = true; }
+        else Log("INFO", who + "uso el " + StoreLabel(appId) + " " + appId + " (guardado)");
+        img = StoreImage(appId, who, out steamName);
+
+        bool fromSgdb = false;
+        if (img == null) { img = SgdbImage(searchTerm, who); fromSgdb = img != null; }
+        if (img == null && searched && appId == null && g != null) {
+            var alts = AltNames(id, g);
+            foreach (var alt in alts) {
+                Log("INFO", who + "pruebo con \"" + alt + "\", sacado de los archivos del juego");
+                string found = FindInStores(alt, who, 0.8);
+                if (found == null) continue;
+                appId = found;
+                img = StoreImage(appId, who, out steamName);
+                if (img != null) break;
             }
-            else Log("INFO", who + "uso el " + StoreLabel(appId) + " " + appId + " (guardado)");
+            if (img == null && alts.Count > 0) { img = SgdbImage(alts[0], who); fromSgdb = img != null; }
+        }
+        if (img == null) Error(who + "sin portada. Corrígelo desde la ficha (Corregir) o ponle una imagen propia");
+        if (fromSgdb) steamName = null;   // SteamGridDB solo da la imagen: el nombre se queda como estaba
+
+        if (passed) { p.AppId = appId; p.ImageTried = true; if (img != null) p.Img = img; }
+        else {
+            g.AppId = appId; g.ImageTried = true;
+            if (img != null) { g.Img = img; if (!string.IsNullOrEmpty(steamName)) g.Title = steamName; }
+        }
+        SaveDb();
+        return new { img = ImgUrl(img), title = g != null ? g.Title : id };
+    }
+
+    // "Corregir → No está en ninguna tienda": no se busca en tiendas, solo la portada en SteamGridDB.
+    const string NoStore = "none";
+
+    // Descarga la portada del juego ya identificado en Steam, GOG o Epic (null si no hay o falla).
+    static string StoreImage(string appId, string who, out string steamName)
+    {
+        string img = null; steamName = null;
+        if (string.IsNullOrEmpty(appId) || appId == NoStore) return null;
+        try {
             if (IsGog(appId)) {
                 try { img = GogImage(appId.Substring(4), who, out steamName); }
                 catch (Exception ex) { Error(who + "fallo de red o de GOG: " + ex.GetType().Name + ": " + ex.Message); }
@@ -1545,7 +1573,7 @@ public static class App
                 try { img = EpicImage(appId.Substring(5), who, out steamName); }
                 catch (Exception ex) { Error(who + "fallo de red o de Epic (egdata): " + ex.GetType().Name + ": " + ex.Message); }
             }
-            else if (!string.IsNullOrEmpty(appId)) {
+            else if (Regex.IsMatch(appId, @"^\d{1,10}$")) {
                 var details = GetJson("https://store.steampowered.com/api/appdetails?appids=" + appId + "&filters=basic&l=english");
                 var entry = details.ContainsKey(appId) ? details[appId] as Dictionary<string, object> : null;
                 if (entry != null && true.Equals(entry["success"])) {
@@ -1561,23 +1589,7 @@ public static class App
                 } else Error(who + "Steam no devolvió datos para el AppID " + appId + " (¿retirado o restringido por región?)");
             }
         } catch (Exception ex) { Error(who + "fallo de red o de Steam: " + ex.GetType().Name + ": " + ex.Message); }
-
-        bool fromSgdb = false;
-        if (img == null) {
-            img = SgdbImage(searchTerm, who);
-            if (img == null && alts != null && alts.Count > 0) img = SgdbImage(alts[0], who);
-            fromSgdb = img != null;
-        }
-        if (img == null) Error(who + "sin portada. Corrígelo desde la ficha (Corregir) o ponle una imagen propia");
-        if (fromSgdb) steamName = null;   // SteamGridDB solo da la imagen: el nombre se queda como estaba
-
-        if (passed) { p.AppId = appId; p.ImageTried = true; if (img != null) p.Img = img; }
-        else {
-            g.AppId = appId; g.ImageTried = true;
-            if (img != null) { g.Img = img; if (!string.IsNullOrEmpty(steamName)) g.Title = steamName; }
-        }
-        SaveDb();
-        return new { img = ImgUrl(img), title = g != null ? g.Title : id };
+        return img;
     }
 
     // ---------- Nombre de carpeta → nombre del juego ----------
@@ -1639,7 +1651,7 @@ public static class App
         return terms.Where(t => t.Length > 1).Distinct(StringComparer.OrdinalIgnoreCase).Take(7).ToList();
     }
 
-    static string SearchSteam(string term, string who)
+    static string SearchSteam(string term, string who, double min = 0.5)
     {
         string clean, noEdition;
         var terms = SearchTerms(term, out clean, out noEdition);
@@ -1658,7 +1670,7 @@ public static class App
             }
             if (bestScore >= 0.99) break;   // coincidencia exacta: no hace falta seguir
         }
-        if (best != null && bestScore >= 0.5) {
+        if (best != null && bestScore >= min) {
             if (bestScore < 0.99) Warn(who + "sin coincidencia exacta en Steam; elijo \"" + best["name"] + "\" (" + best["id"] + ", parecido " + bestScore.ToString("0.00") + ", buscando \"" + bestTerm + "\"). Si no es, corrígelo desde la ficha (✎ Corregir)");
             else if (Norm(clean) != Norm(term)) Log("INFO", who + "encontrado como \"" + best["name"] + "\" buscando \"" + bestTerm + "\"");
             return Convert.ToString(best["id"]);
@@ -1702,7 +1714,7 @@ public static class App
         try { return GogSearch(title, 10).FirstOrDefault(x => Str(x, "id") == gid); } catch { return null; }
     }
 
-    static string SearchGog(string term, string who)
+    static string SearchGog(string term, string who, double min = 0.5)
     {
         string clean, noEdition;
         var terms = SearchTerms(term, out clean, out noEdition).Take(4).ToList();
@@ -1718,7 +1730,7 @@ public static class App
                 if (bestScore >= 0.99) break;
             }
         } catch (Exception ex) { Warn(who + "fallo al buscar en GOG: " + ex.GetType().Name + ": " + ex.Message); return null; }
-        if (best != null && bestScore >= 0.5) {
+        if (best != null && bestScore >= min) {
             Log("INFO", who + "encontrado en GOG como \"" + Str(best, "title") + "\" (" + Str(best, "id") + ", parecido " + bestScore.ToString("0.00") + ")");
             return "gog:" + Str(best, "id");
         }
@@ -1801,7 +1813,7 @@ public static class App
             .Take(limit).ToList();
     }
 
-    static string SearchEpic(string term, string who)
+    static string SearchEpic(string term, string who, double min = 0.5)
     {
         string clean, noEdition;
         var terms = SearchTerms(term, out clean, out noEdition).Take(3).ToList();
@@ -1815,7 +1827,7 @@ public static class App
                 if (bestScore >= 0.99) break;
             }
         } catch (Exception ex) { Warn(who + "fallo al buscar en Epic (egdata): " + ex.GetType().Name + ": " + ex.Message); return null; }
-        if (best != null && bestScore >= 0.5) {
+        if (best != null && bestScore >= min) {
             Log("INFO", who + "encontrado en Epic como \"" + Str(best, "title") + "\" (parecido " + bestScore.ToString("0.00") + ")");
             return "epic:" + Str(best, "id").ToLowerInvariant();
         }
@@ -1890,12 +1902,12 @@ public static class App
     }
 
     // Steam → GOG → Epic con un nombre. Un fallo de red en una tienda no impide probar la siguiente.
-    static string FindInStores(string term, string who)
+    static string FindInStores(string term, string who, double min)
     {
         string appId = null;
-        try { appId = SearchSteam(term, who); } catch (Exception ex) { Warn(who + "fallo al buscar en Steam: " + ex.GetType().Name + ": " + ex.Message); }
-        if (appId == null) try { appId = SearchGog(term, who); } catch (Exception ex) { Warn(who + "GOG: " + ex.Message); }
-        if (appId == null) appId = SearchEpic(term, who);
+        try { appId = SearchSteam(term, who, min); } catch (Exception ex) { Warn(who + "fallo al buscar en Steam: " + ex.GetType().Name + ": " + ex.Message); }
+        if (appId == null) try { appId = SearchGog(term, who, min); } catch (Exception ex) { Warn(who + "GOG: " + ex.Message); }
+        if (appId == null) appId = SearchEpic(term, who, min);
         return appId;
     }
 
@@ -2011,7 +2023,7 @@ public static class App
         var m = Regex.Match(value, @"/app/(\d{1,10})");
         if (!m.Success) m = Regex.Match(value, @"^(\d{1,10})$");
         if (m.Success) appId = m.Groups[1].Value;
-        else if (IsGog(value) || IsEpic(value)) appId = value;
+        else if (IsGog(value) || IsEpic(value) || value == NoStore) appId = value;
         else if (Regex.IsMatch(value, @"store\.epicgames\.com/", RegexOptions.IgnoreCase)) {
             // Enlace de Epic: store.epicgames.com/es-ES/p/<slug> → se busca el slug en egdata
             var e2 = Regex.Match(value, @"store\.epicgames\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?p/([a-z0-9-]+)", RegexOptions.IgnoreCase);
@@ -2042,9 +2054,11 @@ public static class App
             p.AppId = appId; p.Img = null; p.ImageTried = false;
         } else {
             GameEntry g; if (!db.Games.TryGetValue(id, out g)) return new { ok = false, error = "Juego desconocido" };
+            if (g.Steam && !Regex.IsMatch(appId, @"^\d{1,10}$")) return new { ok = false, error = "Este juego se abre con Steam: necesita su AppID de Steam" };
             g.AppId = appId; g.Img = null; g.ImageTried = false;
+            if (appId == NoStore) g.Title = PrettyName(id);   // vuelve al nombre de la carpeta (el de la tienda era de otro juego)
         }
-        Log("INFO", "[" + id + "] Corregido a mano: " + StoreLabel(appId) + " " + appId);
+        Log("INFO", "[" + id + "] Corregido a mano: " + (appId == NoStore ? "no está en ninguna tienda" : StoreLabel(appId) + " " + appId));
         FetchImage(id, passed, true);   // portada y nombre de la tienda
         return new { ok = true, state = State() };
     }

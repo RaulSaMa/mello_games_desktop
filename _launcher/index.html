@@ -79,7 +79,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   h2{flex:none; font-size:19px; font-weight:600; margin:6px 0 12px; display:flex; align-items:baseline; gap:10px}
   h2 .count{color:var(--muted); font-weight:400}
   h2.second{margin-top:22px}
-  .grid{display:grid; gap:20px; perspective:1000px; align-content:start}
+  .grid{display:grid; gap:20px; align-content:start}   /* la perspectiva va en cada caja: todas se inclinan igual, estén en el centro o en el borde */
   #passed{gap:14px}
   .empty{color:var(--muted); font-style:italic; margin:0}
 
@@ -194,6 +194,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   #fixList li span{flex:1; min-width:0}
   #fixList li em.store{font-style:normal; font-size:11px; color:var(--muted); flex:none}
   #fixList li.hint:hover{background:none}
+  #fixList li.nostore{border-top:1px solid #ffffff1a; margin-top:4px; padding-top:10px; color:var(--muted)}
   .now .fix small{color:var(--muted); font-size:11.5px}
   #lightbox{position:fixed; inset:0; z-index:45; display:none; place-items:center; background:#000e; cursor:zoom-out}
   #lightbox.show{display:grid; animation:fadein .2s}
@@ -795,7 +796,7 @@ function openFix(g, passed){
     if(e.key === "Escape"){ e.stopPropagation(); box.hidden = true; return; }
     if(e.key !== "Enter") return;
     const id = appIdOf(inp.value); if(id){ applyFix(g, passed, id); return; }
-    $("#fixList li[data-id]")?.click();
+    $("#fixList li[data-id]:not(.nostore)")?.click();
   };
 }
 async function searchFix(g, passed){
@@ -808,6 +809,8 @@ async function searchFix(g, passed){
   list.innerHTML = r.items.length
     ? r.items.map(s => `<li data-id="${esc(s.id)}"><img src="${esc(s.img||"")}" alt=""><span>${esc(s.name)}</span><em class="store">${storeName(s.store)}</em></li>`).join("")
     : `<li class="hint">Nada en Steam, GOG ni Epic con ese nombre. Prueba con menos palabras, o ponle una imagen propia.</li>`;
+  // Para juegos que no se venden en ninguna tienda (o si la elegida era otro juego): solo portada de SteamGridDB
+  list.insertAdjacentHTML("beforeend", `<li data-id="none" class="nostore"><span>🚫 No está en ninguna tienda</span><em class="store">vuelve al nombre de la carpeta y busca solo la portada</em></li>`);
   list.querySelectorAll("li[data-id]").forEach(li => li.onclick = () => applyFix(g, passed, li.dataset.id));
 }
 // Tras corregir, la ficha de arriba se vuelve a cargar con los datos nuevos (el juego puede haber cambiado de nombre)
@@ -926,7 +929,7 @@ document.addEventListener("mousemove", e => {
   if(e.target.closest(".chip-btn")) return;
   const r = el.getBoundingClientRect(), x = (e.clientX-r.left)/r.width, y = (e.clientY-r.top)/r.height;
   const k = el.classList.contains("passed") ? 8 : 14;
-  el.style.transform = `rotateY(${(x-.5)*k}deg) rotateX(${(.5-y)*k}deg) scale(1.04)`;
+  el.style.transform = `perspective(1000px) rotateY(${(x-.5)*k}deg) rotateX(${(.5-y)*k}deg) scale(1.04)`;
   const art = el.querySelector(".art"); art.style.setProperty("--mx", x*100+"%"); art.style.setProperty("--my", y*100+"%");
 });
 document.addEventListener("mouseout", e => {
