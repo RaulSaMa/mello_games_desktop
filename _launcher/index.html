@@ -77,8 +77,8 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   main{flex:1; min-width:0; display:flex; flex-direction:column}
   /* Instalados, Pendientes y Pasados van en una zona con scroll que se mueve arrastrando con el ratón */
   /* Margen interior para que el zoom, la inclinación y la sombra de las cajas no se corten en los bordes;
-     el margen negativo lo compensa para que la zona siga en el mismo sitio */
-  #lists{flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:22px 40px 56px; margin:-22px -40px 0; cursor:grab; scrollbar-width:none}
+     el margen negativo de los lados lo compensa. Arriba no se mete bajo la caja del juego: se difumina */
+  #lists{flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:16px 40px 56px; margin:0 -40px; mask-image:linear-gradient(transparent,#000 16px); cursor:grab; scrollbar-width:none}
   #lists::-webkit-scrollbar{display:none}   /* sin barra: se mueve con la rueda o arrastrando */
   #lists.dragging{cursor:grabbing; user-select:none}
   #lists.dragging .tile{pointer-events:none}
@@ -147,7 +147,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   @keyframes leave{to{opacity:0; transform:scale(.85) translateY(20px)}}
 
   /* ---- Jugando (banda superior) ---- */
-  #playing{flex:none; display:none; margin:2px 0 10px}
+  #playing{flex:none; display:none; margin:2px 0 0}
   #playing.show{display:block; animation:fadein .3s}
   .now.arriving{animation:fadein .35s}   /* solo fundido: sin cambiar de tamaño */
   /* Caja de arriba a todo lo ancho: portada | ficha | capturas (ocupan todo el espacio que queda a la derecha) */
