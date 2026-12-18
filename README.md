@@ -19,7 +19,7 @@ Organizador y lanzador de escritorio para Windows de tus juegos instalados. Cada
 - **Ajustes.** Ventana de configuración con secciones y guardado automático.
 - **Temas.** Cuatro combinaciones de celeste y morado (Aurora clásica, Noche boreal, Amanecer lavanda y Monograma), a elegir en **⚙ Ajustes → Ventana**. Se guarda en `Tema` del `.ini`.
 - **Actualizaciones.** Si el programa está en un clon de este repositorio, avisa con un botón junto al icono de Aurora cuando hay cambios nuevos en GitHub y se actualiza y reinicia solo. Sin carpeta `.git` no se usa.
-- **Logs.** Cada ejecución crea un log en `_launcher\logs`. Se guardan los 5 últimos.
+- **Logs.** Cada ejecución crea un log en `bin\logs`. Se guardan los 5 últimos.
 
 ## Requisitos
 
@@ -50,7 +50,7 @@ Al actualizar nunca se compila nada: `Aurora.exe` llega ya compilado desde el re
 
 Qué no se toca nunca al actualizar:
 - `Aurora.ini`: no está en el repositorio. Si una versión nueva trae opciones nuevas, se añaden al final con su valor por defecto, sin cambiar las tuyas.
-- Tus juegos, `Pasados.txt` y los datos de `_launcher`.
+- Tus juegos, la carpeta `user_config` (`Pasados.txt` y `Pendientes.txt`) y los datos de `bin`.
 
 Casos en los que no se actualiza solo:
 - Si hay archivos versionados modificados en local (por ejemplo, en el PC de quien desarrolla). En ese caso hay que usar `git` a mano.
@@ -68,7 +68,7 @@ Si descargas Aurora de nuevo en otra carpeta, copia dentro tu `MelloIncrementale
 
 ## Uso
 
-1. Ejecuta `Aurora.exe`. La primera vez crea `Aurora.ini` con los valores por defecto. También crea vacío `Pasados.txt`, la lista de juegos pasados. Los dos archivos se guardan en la carpeta del programa y son locales de cada equipo, así que no se suben al repositorio.
+1. Ejecuta `Aurora.exe`. La primera vez crea `Aurora.ini` con los valores por defecto, junto al programa. También crea la carpeta `user_config` con `Pasados.txt` vacío, la lista de juegos pasados (allí va también `Pendientes.txt`). Son locales de cada equipo, así que no se suben al repositorio. Si vienes de una versión anterior, Aurora mueve sola tus `Pasados.txt` y `Pendientes.txt` a `user_config`.
 2. Elige la carpeta de tus juegos de una de estas dos formas:
    - desde **⚙ Ajustes → Biblioteca** (la rueda de abajo a la derecha): se guarda en el `.ini` y el listado se recarga al momento;
    - escribiéndola en `CarpetaJuegos` del `.ini`, por ejemplo `CarpetaJuegos=D:\Juegos\Pendientes`, y volviendo a abrir el programa.
@@ -88,10 +88,16 @@ La rueda **⚙ Ajustes** agrupa por secciones las opciones más habituales (Bibl
 | `src/Aurora.cs` | Servidor local (HTTP en 127.0.0.1) y toda la lógica |
 | `src/build.bat` | Script de compilación |
 | `src/aurora.ico`, `src/icono.ps1` | Icono del programa y el script que lo genera |
-| `_launcher/index.html` | Interfaz, que se abre en una ventana de Edge en modo aplicación |
+| `bin/index.html` | Interfaz, que se abre en una ventana de Edge en modo aplicación |
 | `docs/propuestas.html` | Propuestas de diseño iniciales |
 
-Las carpetas `_launcher/img`, `info`, `logs` y `edge-perfil` y el archivo `games.json` se generan al usar el programa. No se versionan.
+Las carpetas `bin/img`, `info`, `logs` y `edge-perfil`, el archivo `games.json` y la carpeta `user_config` (`Pasados.txt` y `Pendientes.txt`) se generan al usar el programa. No se versionan.
+
+## Versión portable (sin Git)
+
+En [Releases](https://github.com/RaulSaMa/mello_games_desktop/releases) hay un `Aurora-v<versión>.7z` con una carpeta `Aurora`. Lleva solo `Aurora.exe`, `bin/index.html` y este README: sin Git, sin código fuente y sin datos de nadie. Descomprímelo donde quieras y abre `Aurora.exe`. La primera vez se crea todo de cero.
+
+Esa copia no se actualiza sola, porque no tiene `.git`. Para pasar a una versión nueva, descomprime el `.7z` nuevo encima: tus listas (`user_config`), tu `Aurora.ini` y tus portadas no vienen en el paquete, así que no se pisan.
 
 ## Créditos
 

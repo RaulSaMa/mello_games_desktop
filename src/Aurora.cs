@@ -1,5 +1,5 @@
 // Aurora: lanzador local de juegos pendientes.
-// Servidor HTTP mínimo en 127.0.0.1 que sirve la interfaz (_launcher\index.html)
+// Servidor HTTP mínimo en 127.0.0.1 que sirve la interfaz (bin\index.html)
 // y abre una ventana de Edge en modo aplicación. Se cierra solo al cerrar la ventana.
 using System;
 using System.Collections.Generic;
@@ -19,7 +19,7 @@ public class GameEntry
     public string Title { get; set; }
     public string Exe { get; set; }      // relativo a la carpeta del juego
     public string AppId { get; set; }
-    public string Img { get; set; }      // nombre de archivo en _launcher\img
+    public string Img { get; set; }      // nombre de archivo en bin\img
     public bool ImageTried { get; set; }
     public string LastPlayed { get; set; } // ISO 8601, al lanzar desde la app
     public string Root { get; set; }       // carpeta que lo contiene; null = la carpeta principal
@@ -38,6 +38,7 @@ public class Db
 {
     public Dictionary<string, GameEntry> Games { get; set; }
     public Dictionary<string, PassedEntry> Passed { get; set; } // clave: título normalizado
+    public List<string> Order { get; set; }  // orden de Instalados puesto a mano (ids); null = alfabético
 }
 
 // Configuración leída de Aurora.ini (junto al .exe). Si no existe se crea con estos valores.
@@ -47,7 +48,7 @@ public class Config
     public string Theme = "clasica";           // clasica (por defecto) | boreal | lavanda | monograma | ciclo (pasa por los cuatro)
     public string GamesFolder = "";            // vacío = carpeta del programa
     public string[] OtherFolders = new string[0]; // más carpetas de juegos, de solo lectura (p. ej. la biblioteca de Steam)
-    public string PasadosFile = "Pasados.txt"; // relativo a GamesFolder o ruta completa
+    public string PasadosFile = "Pasados.txt"; // relativo a la carpeta user_config del programa, o ruta completa
     public int Port = 47821;
     public string OnPassed = "mantener";       // mantener | papelera | borrar (borrar archivos solo si el usuario lo elige)
     public bool CleanFolders = true;
@@ -204,7 +205,7 @@ public class Config
             "; Ejemplo: OtrasCarpetas=D:\\SteamLibrary\\steamapps\\common|E:\\Juegos\\GOG",
             "OtrasCarpetas=" + string.Join("|", OtherFolders),
             "; Lista de juegos pasados (un título por línea).",
-            "; Si no es una ruta completa, se guarda en la carpeta del programa (junto a este .ini).",
+            "; Si no es una ruta completa, se guarda en la carpeta user_config del programa.",
             "ArchivoPasados=" + PasadosFile,
             "; Puerto interno del programa. Solo cámbialo si da problemas.",
             "Puerto=" + Port,
@@ -249,7 +250,7 @@ public class Config
             "; edge = ventana propia sin barras | predeterminado = navegador por defecto",
             "Navegador=" + Browser,
             "Maximizada=" + YesNo(Maximized),
-            "; Sección Pendientes: juegos que quieres jugar y aún no tienes instalados (lista en Pendientes.txt, junto a Pasados.txt)",
+            "; Sección Pendientes: juegos que quieres jugar y aún no tienes instalados (lista en Pendientes.txt, en user_config, junto a Pasados.txt)",
             "MostrarPendientes=" + YesNo(ShowWanted),
             ""
         });
@@ -339,6 +340,7 @@ public static class App
 {
     static Config cfg;
     static string AppDir, Root, DataDir, ImgDir, DbPath, PasadosPath, WantedPath;
+    const string UserDirName = "user_config";   // Pasados.txt y Pendientes.txt: las listas de cada uno, fuera de la vista
     static Db db;
     static readonly object Lock = new object();
     static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
@@ -371,10 +373,9 @@ public static class App
             if (picked == null || why != null) { if (why != null) Fatal(why); return; }
             SaveGamesFolder(picked);
         }
-        DataDir = Path.Combine(AppDir, "_launcher");
+        DataDir = Path.Combine(AppDir, DataDirName);
         ImgDir = Path.Combine(DataDir, "img");
         DbPath = Path.Combine(DataDir, "games.json");
-        Directory.CreateDirectory(ImgDir);
         // TLS 1.2 y, en Windows 11 (el primero que trae TLS 1.3 activado), también 1.3: egdata.app solo acepta 1.3.
         // 12288 = Tls13, que no existe en las referencias de .NET 4.0. En Windows 10 se queda en 1.2: allí pedir 1.3 rompe las conexiones.
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
@@ -393,7 +394,11 @@ public static class App
             if (listener == null) { Fatal("Hay otra copia de Aurora abierta que no se deja cerrar\n(o el puerto " + cfg.Port + " lo usa otro programa)."); return; }
         }
 
+        // Con la copia anterior ya cerrada (sus logs y su perfil de Edge, libres): datos de _launcher → bin
+        var moved = MigrateDataDir();
+        Directory.CreateDirectory(ImgDir);
         InitLog();
+        foreach (var note in moved) Log("INFO", note);
 
         Log("INFO", "Arranque · juegos en " + Root + " · pasados en " + PasadosPath + " · puerto " + cfg.Port);
         if (replaced != null) Log("INFO", "Cerrada la instancia anterior (" + replaced + ")");
@@ -434,7 +439,7 @@ public static class App
     }
 
     // ---------- Actualizaciones (solo si el programa está dentro de un clon de git) ----------
-    public const string AppVersion = "1.18";
+    public const string AppVersion = "1.19";
     static string GitExe;                       // null = sin git o sin .git: no hay actualizaciones
     static readonly object UpdLock = new object();
     static bool updBusy;
@@ -558,8 +563,8 @@ public static class App
     {
         Root = string.IsNullOrWhiteSpace(folder) ? AppDir : Path.GetFullPath(Path.Combine(AppDir, folder)).TrimEnd('\\');
         if (Root.EndsWith(":")) Root += "\\";
-        // El archivo de pasados es local del programa (junto al .ini), no de la carpeta de juegos
-        PasadosPath = Path.IsPathRooted(cfg.PasadosFile) ? cfg.PasadosFile : Path.Combine(AppDir, cfg.PasadosFile);
+        // El archivo de pasados es local del programa (en user_config), no de la carpeta de juegos
+        PasadosPath = Path.IsPathRooted(cfg.PasadosFile) ? cfg.PasadosFile : Path.Combine(AppDir, UserDirName, cfg.PasadosFile);
         // Pendientes (juegos que quieres jugar) va al lado de Pasados.txt
         WantedPath = Path.Combine(Path.GetDirectoryName(PasadosPath) ?? AppDir, "Pendientes.txt");
     }
@@ -590,16 +595,24 @@ public static class App
         EnsurePasados();
     }
 
-    // Versiones anteriores guardaban el archivo de pasados en la carpeta de juegos: se trae a la del programa.
+    // Pasados.txt y Pendientes.txt van en user_config. Versiones anteriores los guardaban junto al .exe
+    // (hasta la 1.19) o, el de pasados, en la carpeta de juegos: se traen solos.
     static void MigratePasados()
     {
-        if (Path.IsPathRooted(cfg.PasadosFile) || File.Exists(PasadosPath)) return;
-        string old = Path.Combine(Root, cfg.PasadosFile);
-        if (!File.Exists(old)) return;
-        try { File.Move(old, PasadosPath); Log("INFO", "Archivo de pasados movido de " + old + " a " + PasadosPath); }
+        if (Path.IsPathRooted(cfg.PasadosFile)) return;
+        try { Directory.CreateDirectory(Path.Combine(AppDir, UserDirName)); }
+        catch (Exception ex) { Error("No pude crear la carpeta " + UserDirName + ": " + ex.Message); return; }
+        MoveOldList(Path.Combine(AppDir, cfg.PasadosFile), PasadosPath);
+        MoveOldList(Path.Combine(Root, cfg.PasadosFile), PasadosPath);
+        MoveOldList(Path.Combine(AppDir, "Pendientes.txt"), WantedPath);
+    }
+    static void MoveOldList(string old, string now)
+    {
+        if (File.Exists(now) || !File.Exists(old) || string.Equals(Path.GetFullPath(old), Path.GetFullPath(now), StringComparison.OrdinalIgnoreCase)) return;
+        try { File.Move(old, now); Log("INFO", "Lista movida de " + old + " a " + now); }
         catch (Exception ex) {
-            try { File.Copy(old, PasadosPath); Warn("No pude mover " + old + " (" + ex.Message + "); lo he copiado a " + PasadosPath); }
-            catch (Exception ex2) { Error("No pude traer el archivo de pasados de " + old + ": " + ex2.Message); }
+            try { File.Copy(old, now); Warn("No pude mover " + old + " (" + ex.Message + "); lo he copiado a " + now); }
+            catch (Exception ex2) { Error("No pude traer " + old + ": " + ex2.Message); }
         }
     }
 
@@ -609,6 +622,7 @@ public static class App
         try {
             if (File.Exists(PasadosPath)) return;
             string dir = Path.GetDirectoryName(PasadosPath);
+            if (!Path.IsPathRooted(cfg.PasadosFile) && !string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);   // user_config
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) { Warn("No creo " + PasadosPath + ": su carpeta no existe"); return; }
             File.WriteAllText(PasadosPath, "", new UTF8Encoding(false));
             Log("INFO", "Creado el archivo de pasados vacío: " + PasadosPath);
@@ -897,7 +911,45 @@ public static class App
         try { Process.Start(url); } catch (Exception ex) { Error("No pude abrir el navegador: " + ex.Message); }
     }
 
-    // ---------- Log: _launcher\logs\Aurora_<fecha>.log, uno por ejecución, se guardan 5 ----------
+    // ---------- Carpeta de datos: bin (hasta la 1.19 se llamaba _launcher) ----------
+    const string DataDirName = "bin", OldDataDirName = "_launcher";
+    // Pasa lo que haya en _launcher (portadas, games.json, fichas, logs, perfil de Edge) a bin, sin pisar nada.
+    // Lo que no se pueda mover (por ejemplo, algo en uso) se queda donde está.
+    static List<string> MigrateDataDir()
+    {
+        var notes = new List<string>();
+        string old = Path.Combine(AppDir, OldDataDirName);
+        if (!Directory.Exists(old)) return notes;
+        try {
+            Directory.CreateDirectory(DataDir);
+            MoveInto(old, DataDir, notes);
+            // index.html de _launcher es de la versión anterior: bin trae el suyo
+            string oldPage = Path.Combine(old, "index.html");
+            if (File.Exists(oldPage) && File.Exists(Path.Combine(DataDir, "index.html"))) try { File.Delete(oldPage); } catch { }
+            if (!Directory.EnumerateFileSystemEntries(old).Any()) { Directory.Delete(old); notes.Add("Carpeta " + OldDataDirName + " pasada a " + DataDirName); }
+            else notes.Add("Quedan cosas en " + OldDataDirName + " que no he podido mover a " + DataDirName + " (se puede borrar a mano)");
+        } catch (Exception ex) { notes.Add("No pude pasar " + OldDataDirName + " a " + DataDirName + ": " + ex.Message); }
+        return notes;
+    }
+    static void MoveInto(string from, string to, List<string> notes)
+    {
+        foreach (var f in Directory.GetFiles(from)) {
+            string dest = Path.Combine(to, Path.GetFileName(f));
+            if (Path.GetFileName(f).Equals("index.html", StringComparison.OrdinalIgnoreCase) || File.Exists(dest)) continue;
+            try { File.Move(f, dest); } catch (Exception ex) { notes.Add("No pude mover " + f + ": " + ex.Message); }
+        }
+        foreach (var d in Directory.GetDirectories(from)) {
+            string dest = Path.Combine(to, Path.GetFileName(d));
+            if (!Directory.Exists(dest)) {
+                try { Directory.Move(d, dest); continue; } catch { }   // en uso: se mueve archivo a archivo
+                Directory.CreateDirectory(dest);
+            }
+            MoveInto(d, dest, notes);
+            try { if (!Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d); } catch { }
+        }
+    }
+
+    // ---------- Log: bin\logs\Aurora_<fecha>.log, uno por ejecución, se guardan 5 ----------
     static readonly object LogLock = new object();
     static string LogPath;
     const int LogsToKeep = 5;
@@ -905,7 +957,7 @@ public static class App
     static void InitLog()
     {
         try {
-            string dir = Path.Combine(AppDir, "_launcher", "logs");
+            string dir = Path.Combine(AppDir, DataDirName, "logs");
             Directory.CreateDirectory(dir);
             LogPath = Path.Combine(dir, "Aurora_" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".log");
             foreach (var old in new DirectoryInfo(dir).GetFiles("Aurora_*.log")
@@ -1040,6 +1092,8 @@ public static class App
                         case "/api/wanteddone": result = WantedDone(Arg(args, "title")); break;
                         case "/api/passedtowanted": result = PassedToWanted(Arg(args, "title")); break;
                         case "/api/removepassed": result = RemovePassed(Arg(args, "title")); break;
+                        case "/api/reorder": result = Reorder(Arg(args, "list"), Arg(args, "id"), Arg(args, "before"), Arg(args, "from")); break;
+                        case "/api/resetorder": result = ResetOrder(); break;
                         case "/api/addpassed": result = AddPassed(Arg(args, "title"), Arg(args, "appid")); break;
                         case "/api/setappid": result = SetAppId(Arg(args, "id"), Arg(args, "passed") == "1", Arg(args, "appid")); break;
                         case "/api/image": result = FetchImage(Arg(args, "id"), Arg(args, "passed") == "1", Arg(args, "force") == "1"); break;
@@ -1350,7 +1404,7 @@ public static class App
 
     // ---------- Escaneo ----------
     // Carpetas propias del programa: nunca son juegos.
-    static readonly string[] ProgramDirs = { "src", "docs", "_launcher" };
+    static readonly string[] ProgramDirs = { "src", "docs", "tools", DataDirName, OldDataDirName, UserDirName };
 
     // Protección contra "recursividad": el propio programa (o una copia suya) dentro de la carpeta de juegos
     // no se lista, no se limpia y por tanto nunca se puede lanzar ni mandar a la papelera como "pasado".
@@ -1545,9 +1599,7 @@ public static class App
     {
         var pasados = ReadPasados();
         var set = new HashSet<string>(pasados.Select(Norm));
-        var pending = db.Games
-            .Where(kv => !IsPassed(kv.Key, kv.Value, set))
-            .OrderBy(kv => kv.Value.Title, StringComparer.OrdinalIgnoreCase)
+        var pending = SortedInstalled(set)
             .Select(kv => new {
                 id = kv.Key, title = kv.Value.Title,
                 img = ImgUrl(kv.Value.Img), tried = kv.Value.ImageTried, hasExe = kv.Value.Exe != null || kv.Value.Steam,
@@ -1568,7 +1620,76 @@ public static class App
             string installed; byName.TryGetValue(Norm(t), out installed);
             return new { id = t, title = t, img = p == null ? null : ImgUrl(p.Img), tried = p != null && p.ImageTried, wanted = true, installed };
         }).ToList();
-        return new { pending, passed, wanted, showWanted = cfg.ShowWanted, playing = Playing() };
+        return new { pending, passed, wanted, showWanted = cfg.ShowWanted, customOrder = db.Order != null, playing = Playing() };
+    }
+
+    // Instalados en el orden de la pantalla: el puesto a mano (db.Order) y, detrás, los que no estén en él, por nombre
+    static List<KeyValuePair<string, GameEntry>> SortedInstalled(HashSet<string> passedSet)
+    {
+        var pos = new Dictionary<string, int>();
+        if (db.Order != null) for (int i = 0; i < db.Order.Count; i++) if (db.Order[i] != null && !pos.ContainsKey(db.Order[i])) pos[db.Order[i]] = i;
+        return db.Games
+            .Where(kv => !IsPassed(kv.Key, kv.Value, passedSet))
+            .OrderBy(kv => { int i; return pos.TryGetValue(kv.Key, out i) ? i : int.MaxValue; })
+            .ThenBy(kv => kv.Value.Title, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    // ---------- Reordenar (mantener pulsada una caja y arrastrarla) ----------
+    // Mueve "id" delante de "before" (vacío = al final), en el orden en que se ve la lista.
+    static bool MoveIn(List<string> items, string id, string before, Func<string, string, bool> same)
+    {
+        int from = items.FindIndex(x => same(x, id));
+        if (from < 0) return false;
+        string item = items[from];
+        items.RemoveAt(from);
+        int to = string.IsNullOrEmpty(before) ? -1 : items.FindIndex(x => same(x, before));
+        if (to < 0) items.Add(item); else items.Insert(to, item);
+        return true;
+    }
+
+    static object Reorder(string list, string id, string before, string from)
+    {
+        if (string.IsNullOrEmpty(id)) return new { ok = false, error = "Falta el juego" };
+        // Arrastrado de Pendientes a Pasados o al revés: primero cambia de lista (va arriba) y luego se coloca
+        if (!string.IsNullOrEmpty(from) && from != list)
+        {
+            bool toPassed = from == "w" && list == "p";
+            if (!toPassed && !(from == "p" && list == "w")) return new { ok = false, error = "Solo se puede arrastrar entre Pendientes y Pasados", state = State() };
+            if (!(toPassed ? ReadWanted() : ReadPasados()).Any(t => SameTitle(t, id)))
+                return new { ok = false, error = "\"" + id + "\" ya no está en " + (toPassed ? "pendientes" : "pasados"), state = State() };
+            try {
+                if (toPassed) { if (!ReadPasados().Any(t => SameTitle(t, id))) AppendPasado(id); EditLines(WantedPath, id, null); }
+                else { if (!ReadWanted().Any(t => SameTitle(t, id))) AppendLineTo(WantedPath, id); EditLines(PasadosPath, id, null); }
+            } catch (Exception ex) { return new { ok = false, error = "No pude guardar: " + ex.Message, state = State() }; }
+            Log("INFO", (toPassed ? "Pendiente pasado (arrastrado): " : "Pasado devuelto a pendientes (arrastrado): ") + id);
+        }
+        if (list == "i")
+        {
+            var ids = SortedInstalled(new HashSet<string>(ReadPasados().Select(Norm))).Select(kv => kv.Key).ToList();
+            if (!MoveIn(ids, id, before, string.Equals)) return new { ok = false, error = "Ese juego ya no está en instalados", state = State() };
+            db.Order = ids;
+            SaveDb();
+            return new { ok = true, state = State() };
+        }
+        if (list != "w" && list != "p") return new { ok = false, error = "Lista desconocida" };
+        // Pendientes y Pasados se ven al revés que el archivo (lo último apuntado, arriba): se mueve en ese orden
+        // y se vuelve a escribir el archivo al derecho.
+        string path = list == "w" ? WantedPath : PasadosPath;
+        var shown = Enumerable.Reverse(list == "w" ? ReadWanted() : ReadPasados()).ToList();
+        if (!MoveIn(shown, id, before, SameTitle)) return new { ok = false, error = "\"" + id + "\" ya no está en la lista", state = State() };
+        shown.Reverse();
+        try { File.WriteAllLines(path, shown, new UTF8Encoding(false)); }
+        catch (Exception ex) { Error("Reordenar: no pude escribir " + path + ": " + ex.Message); return new { ok = false, error = "No pude guardar: " + ex.Message, state = State() }; }
+        return new { ok = true, state = State() };
+    }
+
+    static object ResetOrder()
+    {
+        db.Order = null;
+        SaveDb();
+        Log("INFO", "Instalados: vuelta al orden alfabético");
+        return new { ok = true, state = State() };
     }
 
     static string ImgUrl(string file)

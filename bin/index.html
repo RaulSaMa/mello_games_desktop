@@ -62,6 +62,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
     color:var(--text); background:#1c1c1ecc; backdrop-filter:blur(10px); transition:background .15s, transform .15s, opacity .2s; white-space:nowrap}
   .btn:hover{background:#2c2c2e; transform:translateY(-1px)}
   .btn:disabled{opacity:.6; cursor:wait}
+  #sResetOrder:disabled{opacity:.4; cursor:default}
   .btn.primary{background:#f5f5f7; color:#000; border-color:transparent}
   .btn.primary:hover{background:#fff}
   .btn.okb{background:var(--grad); color:var(--ink); border-color:transparent}
@@ -82,6 +83,14 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   #lists::-webkit-scrollbar{display:none}   /* sin barra: se mueve con la rueda o arrastrando */
   #lists.dragging{cursor:grabbing; user-select:none}
   #lists.dragging .tile{pointer-events:none}
+  /* Reordenar: al mantener pulsada una caja se hunde un poco; al despegarse queda su hueco y una copia sigue al ratón */
+  .tile.holding{transform:scale(.96) !important; transition:transform .35s ease}
+  body.reordering, body.reordering *{cursor:grabbing !important; user-select:none}
+  .tile.ph .art{opacity:.25; box-shadow:none; outline:2px dashed #ffffff55; outline-offset:-2px}
+  .tile.ph .chip-btn, .tile.ph .badge{visibility:hidden}
+  .tile.ghost{position:fixed; z-index:60; pointer-events:none; margin:0; transform:scale(1.06) rotate(-1.5deg); transition:none}
+  .tile.ghost .art{box-shadow:0 22px 40px -8px #000, 0 0 0 2px var(--ok)}
+  .tile.ghost.passed .art{filter:none}
   .art img{-webkit-user-drag:none; user-select:none}
   body.nowanted #hWanted, body.nowanted #wanted{display:none}
   h2{flex:none; font-size:19px; font-weight:600; margin:6px 0 12px; display:flex; align-items:baseline; gap:10px}
@@ -472,18 +481,21 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
         <label>Otras carpetas de juegos</label>
         <div id="sOthers" class="others"></div>
         <div class="row"><button class="btn" id="sAddFolder">＋ Añadir carpeta…</button></div>
-      </div>
-      <div class="switch"><div><b>Mostrar «Pendientes»</b><span>La sección de juegos que quieres jugar y aún no tienes instalados. Si la quitas, se oculta (no se borra nada).</span></div>
-        <button class="tgl" data-k="mostrarpendientes"></button>
         <div class="hint">Opcional. Por ejemplo otra carpeta con más juegos, o la biblioteca de Steam
           (vale elegir <i>SteamLibrary</i>: Aurora entra sola a <i>steamapps\common</i> y abre esos juegos con Steam).
           Solo se miran sus subcarpetas directas, y Aurora nunca renombra ni borra nada en ellas:
           al marcar uno de sus juegos como pasado, solo se oculta.</div>
       </div>
+      <div class="switch"><div><b>Mostrar «Pendientes»</b><span>La sección de juegos que quieres jugar y aún no tienes instalados. Si la quitas, se oculta (no se borra nada).</span></div>
+        <button class="tgl" data-k="mostrarpendientes"></button>
+      </div>
+      <div class="switch"><div><b>Orden de «Instalados»</b><span>Mantén pulsada una caja de cualquier lista y arrástrala para cambiarla de sitio. Aquí puedes volver a ordenar los instalados por nombre.</span></div>
+        <button class="btn" id="sResetOrder">Orden alfabético</button>
+      </div>
       <div class="field">
         <label for="sPasados">Archivo de pasados</label>
         <input class="inp" id="sPasados" data-k="archivopasados" spellcheck="false">
-        <div class="hint">Un título por línea. Si no es una ruta completa, se guarda en la carpeta del programa, junto al .ini (es local: no se sube al repositorio).<br>Ahora: <span id="sPasadosPath"></span></div>
+        <div class="hint">Un título por línea. Si no es una ruta completa, se guarda en la carpeta <i>user_config</i> del programa, con Pendientes.txt (es local: no se sube al repositorio).<br>Ahora: <span id="sPasadosPath"></span></div>
       </div>
     </div>
 
@@ -720,7 +732,7 @@ function syncList(box, items, make){
 
 function pendingTile(g){
   const el=document.createElement("div");
-  el.dataset.id = g.id; el.title = g.title;
+  el.dataset.id = g.id;
   const loading = !g.img && !g.tried;
   const cur = isHero(g, false);
   el.className = "tile pending" + (g.img ? "" : " noimg") + (loading ? " loading" : "")
@@ -741,7 +753,7 @@ function passedTile(g, isNew){
   const el=document.createElement("div");
   el.className = "tile passed" + (g.img ? "" : " noimg") + (isNew ? " arriving" : "") + (!g.img && !g.tried ? " loading" : "")
     + (isHero(g, true) ? " current" : "");
-  el.title = g.title; el.dataset.id = g.id;
+  el.dataset.id = g.id;
   el.innerHTML = g.img ? `<div class="art"><img src="${g.img}" alt=""></div>` : `<div class="art"><b>${esc(g.title)}</b></div>`;
   el.addEventListener("click", () => selectGame(g, true));
   el.addEventListener("contextmenu", e => { e.preventDefault(); selectGame(g, true); });
@@ -750,13 +762,13 @@ function passedTile(g, isNew){
 
 // Caja ＋ al final de Pendientes: abre el buscador para apuntar un juego
 const addTile = document.createElement("div");
-addTile.className = "tile addtile"; addTile.title = "Añadir un juego que quieres jugar";
+addTile.className = "tile addtile";
 addTile.innerHTML = `<div class="art"><i></i></div>`;
 addTile.addEventListener("click", e => { e.stopPropagation(); openAdd("wanted"); });
 function wantedTile(g){
   const el = document.createElement("div");
   el.className = "tile wanted" + (g.img ? "" : " noimg") + (!g.img && !g.tried ? " loading" : "") + (isHero(g, true) ? " current" : "");
-  el.title = g.title; el.dataset.id = g.id;
+  el.dataset.id = g.id;
   el.innerHTML = (g.img ? `<div class="art"><img src="${g.img}" alt=""></div>` : `<div class="art"><b>${esc(g.title)}</b></div>`)
     + (g.installed ? `<span class="badge">Instalado</span>` : "");
   el.addEventListener("click", () => selectGame(g, true));
@@ -1030,7 +1042,9 @@ document.addEventListener("keydown", e => { if(e.key === "Escape"){
   else if($("#fix:not([hidden])")) $("#fix").hidden = true; } });
 
 // ---------- render + ajuste a pantalla ----------
+let reordering = false, renderLater = false;   // mientras se arrastra una caja para reordenar, los repintados esperan
 function render(newPassedTitle){
+  if(reordering){ renderLater = true; return; }
   // El juego de la caja de arriba se queda en su sitio de la cuadrícula; solo se marca con un borde (clase .current)
   renderHero();
   const pend = state.pending;
@@ -1060,21 +1074,127 @@ function fit(){
   V.style.gridTemplateColumns = Q.style.gridTemplateColumns = `repeat(${cQ}, ${wQ}px)`;
 }
 // Arrastrar con el ratón para desplazarse por la zona de abajo. Un clic sin mover sigue eligiendo el juego.
+// Mantener pulsada una caja (0,4 s sin moverla) la despega para cambiarla de sitio dentro de su lista; el orden se
+// guarda (Pendientes.txt, Pasados.txt y, el de Instalados, games.json).
 (() => {
-  const L = $("#lists"); let y0 = 0, top0 = 0, down = false, moved = false, vy = 0, lastY = 0, lastT = 0, raf = 0;
+  const L = $("#lists"); let x0 = 0, y0 = 0, top0 = 0, down = false, moved = false, vy = 0, lastY = 0, lastT = 0, raf = 0;
+  const LISTS = {pending: "i", wanted: "w", passed: "p"};
+  let holdT = 0, held = null, ghost = null, grid = null, origin = null, offX = 0, offY = 0, px = 0, py = 0, lastSwap = 0, autoRaf = 0, startNext = "";
+  const nextId = t => { let n = t.nextElementSibling; while(n && n.dataset.id == null) n = n.nextElementSibling; return n ? n.dataset.id : ""; };
+  const unhold = () => { clearTimeout(holdT); holdT = 0; if(held && !ghost){ held.classList.remove("holding"); held = null; } };
   L.addEventListener("pointerdown", e => {
-    if(e.button !== 0 || e.target.closest("button, input, .addbox, a")) return;
-    down = true; moved = false; y0 = lastY = e.clientY; top0 = L.scrollTop; lastT = performance.now(); vy = 0; cancelAnimationFrame(raf);
+    if(e.button !== 0 || e.target.closest("button, input, .addbox, a") || ghost) return;
+    down = true; moved = false; x0 = px = e.clientX; y0 = py = lastY = e.clientY; top0 = L.scrollTop; lastT = performance.now(); vy = 0; cancelAnimationFrame(raf);
+    const t = e.target.closest(".tile");
+    if(t && t.dataset.id != null && LISTS[t.parentElement.id] && !t.classList.contains("leaving")){
+      held = t;
+      holdT = setTimeout(() => { t.classList.add("holding"); holdT = setTimeout(lift, 280); }, 120);   // se hunde: aviso de que se va a despegar
+    }
   });
+  // Mientras se arrastra, Pendientes sin juegos enseña la caja ＋ vacía para poder soltar ahí; si llega uno, se aparta
+  const hasGames = box => [...box.children].some(c => c.dataset.id != null);
+  function syncAdd(){
+    const W = $("#wanted");
+    if(!hasGames(W)){ if(addTile.parentElement !== W) W.appendChild(addTile); addTile.hidden = false; }
+    else addTile.hidden = true;
+  }
+  function lift(){
+    holdT = 0; if(!held || !down) return;
+    const t = held, r = t.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
+    t.classList.remove("holding"); t.style.transform = "";
+    grid = origin = t.parentElement; startNext = nextId(t);
+    const left = r.left + r.width / 2 - w / 2, top = r.top + r.height / 2 - h / 2;
+    ghost = t.cloneNode(true); ghost.classList.remove("current", "running", "loading", "arriving", "holding"); ghost.classList.add("ghost");
+    ghost.removeAttribute("title"); ghost.style.width = w + "px"; ghost.style.left = left + "px"; ghost.style.top = top + "px";
+    offX = px - left; offY = py - top;
+    document.body.appendChild(ghost);
+    t.classList.add("ph"); moved = true; reordering = true; document.body.classList.add("reordering");
+    autoRaf = requestAnimationFrame(autoScroll);
+  }
+  // Las demás cajas se apartan con una animación (FLIP: se mide antes y después y se anima la diferencia)
+  function flip(mutate, grids){
+    const kids = grids.flatMap(g => [...g.children]), before = new Map(kids.map(k => [k, k.getBoundingClientRect()]));
+    mutate();
+    kids.forEach(k => {
+      const a = before.get(k), b = k.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
+      if(!dx && !dy) return;
+      k.style.transition = "none"; k.style.transform = `translate(${dx}px,${dy}px)`;
+      k.offsetWidth;   // aplica la posición vieja antes de animar
+      k.style.transition = "transform .22s cubic-bezier(.2,.8,.2,1)"; k.style.transform = "";
+      setTimeout(() => { k.style.transition = ""; }, 240);
+    });
+  }
+  function moveGhost(){
+    ghost.style.left = (px - offX) + "px"; ghost.style.top = (py - offY) + "px";
+    if(performance.now() - lastSwap < 120) return;   // deja acabar el último hueco antes de abrir otro
+    const under = document.elementFromPoint(px, py), o = under && under.closest(".tile");
+    // Lista de destino: la suya o, entre Pendientes y Pasados, la otra (así cambia de lista al soltarla)
+    const tg = under && under.closest("#pending, #wanted, #passed");
+    if(!tg || !(tg === origin || (origin.id !== "pending" && tg.id !== "pending"))) return;
+    let ref;   // caja delante de la que va; null = al final; undefined = no se mueve
+    if(o && o.parentElement === tg && o !== held && o.dataset.id != null){
+      const r = o.getBoundingClientRect();
+      ref = px > r.left + r.width / 2 ? o.nextElementSibling : o;
+    } else if(under === tg || (o && o.classList.contains("addtile"))){   // hueco detrás de la última caja, o lista vacía
+      const tiles = [...tg.children].filter(c => c.dataset.id != null && c !== held), last = tiles[tiles.length - 1];
+      if(!last) ref = tg.querySelector(".addtile");
+      else { const lr = last.getBoundingClientRect(); if(py > lr.bottom || (py > lr.top && px > lr.right)) ref = null; }
+    }
+    if(ref === undefined || ref === held || (tg === grid && ref === held.nextElementSibling)) return;
+    const from = grid; grid = tg;
+    flip(() => tg.insertBefore(held, ref), from === tg ? [tg] : [from, tg]); lastSwap = performance.now();
+    if(from !== tg){ fit(); syncAdd(); }
+  }
+  // Cerca del borde de arriba o de abajo, la lista se desplaza sola
+  function autoScroll(){
+    if(!ghost) return;
+    const r = L.getBoundingClientRect(), edge = 70;
+    let v = py < r.top + edge ? -(r.top + edge - py) / 4 : py > r.bottom - edge ? (py - (r.bottom - edge)) / 4 : 0;
+    v = Math.max(-22, Math.min(22, v));
+    if(v){ L.scrollTop += v; moveGhost(); }
+    autoRaf = requestAnimationFrame(autoScroll);
+  }
+  async function drop(){
+    cancelAnimationFrame(autoRaf);
+    const t = held, list = LISTS[grid.id], from = LISTS[origin.id], id = t.dataset.id, before = nextId(t);
+    const arrOf = l => l === "i" ? state.pending : l === "w" ? (state.wanted = state.wanted || []) : state.passed, arr = arrOf(list);
+    const order = [...grid.children].map(c => c.dataset.id).filter(x => x != null);
+    const gh = ghost, r = t.getBoundingClientRect();   // la copia vuelve volando a su hueco
+    gh.style.transition = "left .18s ease, top .18s ease, transform .18s ease";
+    gh.style.left = r.left + "px"; gh.style.top = r.top + "px"; gh.style.transform = "none";
+    setTimeout(() => { gh.remove(); t.classList.remove("ph"); }, 190);
+    ghost = held = grid = origin = null; document.body.classList.remove("reordering");
+    if(hasGames($("#wanted"))) addTile.remove();
+    addTile.hidden = false;
+    if(list === from && before === startNext){ endReorder(); return; }   // ha vuelto a su sitio
+    if(list !== from){   // cambia de lista: también en el estado, para que un render no la devuelva
+      const src = arrOf(from), k = src.findIndex(g => g.id === id), g = k >= 0 ? src.splice(k, 1)[0] : null;
+      if(g){ if(list === "w") g.wanted = true; else delete g.wanted; arr.push(g); }
+    }
+    arr.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));   // el estado igual que la pantalla: un render no lo deshace
+    endReorder();
+    const res = await api("/api/reorder", {list, id, before, from}).catch(() => ({}));
+    if(res.ok && list !== from) toast(list === "p" ? `"${id}" pasa a Pasados` : `"${id}" vuelve a Pendientes`);
+    if(res.state){ state = res.state; render(); }
+    if(!res.ok){ toast(res.error || "No pude guardar el orden", true); if(!res.state) reloadLibrary(true); }
+  }
+  function endReorder(){ reordering = false; if(renderLater){ renderLater = false; render(); } }
+  L.addEventListener("scroll", () => { if(ghost) moveGhost(); });
   addEventListener("pointermove", e => {
+    px = e.clientX; py = e.clientY;
+    if(ghost){ moveGhost(); return; }
     if(!down) return;
     const dy = e.clientY - y0;
-    if(!moved && Math.abs(dy) < 6) return;   // menos de 6 px: sigue siendo un clic
+    if(!moved && Math.hypot(e.clientX - x0, dy) < 6) return;   // menos de 6 px: sigue siendo un clic (o mantener pulsado)
+    unhold();
     if(!moved){ moved = true; L.classList.add("dragging"); }
     L.scrollTop = top0 - dy;
     const t = performance.now(); vy = (e.clientY - lastY) / Math.max(1, t - lastT); lastY = e.clientY; lastT = t;
   });
+  addEventListener("pointercancel", () => { if(ghost) drop(); unhold(); down = false; L.classList.remove("dragging"); });
   addEventListener("pointerup", () => {
+    if(ghost){ down = false; drop(); return; }
+    unhold();
     if(!down) return; down = false;
     if(!moved) return;
     L.classList.remove("dragging");
@@ -1094,7 +1214,7 @@ async function loadImage(g, passed, force){
   const r = await api("/api/image", {id:g.id, passed:passed?1:0, force:force?1:0}).catch(()=>({}));
   g.img = r.img || null; g.tried = true; if(r.title) g.title = r.title;
   const cur = document.querySelector(sel);
-  if(cur) cur.replaceWith(withSig(tileOf(g, passed)));
+  if(cur && !cur.classList.contains("ph")) cur.replaceWith(withSig(tileOf(g, passed)));   // la que se está arrastrando no
   if(isHero(g, passed)){ $("#playing").dataset.key = ""; delete infoCache[(passed ? "p:" : "g:") + g.id]; renderHero(); fit(); }
   if(force && !g.img) toast(`No encontré "${g.title}" ni en Steam ni en GOG`, true);
 }
@@ -1121,6 +1241,7 @@ $("#reload").onclick = () => reloadLibrary(false);
 
 // Inclinación 3D con reflejo de luz
 document.addEventListener("mousemove", e => {
+  if(reordering) return;
   const el = e.target.closest(".tile"); if(!el || el.classList.contains("leaving")) return;
   // Sobre los botones ⓘ / ✓ la caja se queda quieta para que no se escapen del cursor
   if(e.target.closest(".chip-btn")) return;
@@ -1130,6 +1251,7 @@ document.addEventListener("mousemove", e => {
   const art = el.querySelector(".art"); art.style.setProperty("--mx", x*100+"%"); art.style.setProperty("--my", y*100+"%");
 });
 document.addEventListener("mouseout", e => {
+  if(reordering) return;
   const el = e.target.closest(".tile"); if(el && !el.contains(e.relatedTarget)) el.style.transform = "";
 });
 
@@ -1231,6 +1353,7 @@ function fillSettings(s){
   S('.tgl[data-k="limpiarcarpetas"]').classList.toggle("on", s.cleanFolders);
   S('.tgl[data-k="maximizada"]').classList.toggle("on", s.maximized);
   S('.tgl[data-k="mostrarpendientes"]').classList.toggle("on", s.showWanted !== false);
+  S("#sResetOrder").disabled = !state.customOrder;
   junk = s.junkFiles.split("|").filter(Boolean); drawJunk();
   S("#cVer").textContent = s.version; S("#sCheckUpd").hidden = !s.updates;
 }
@@ -1279,6 +1402,11 @@ SA(".opts[data-k] .opt, .seg[data-k] button").forEach(b => b.onclick = () => {
 });
 $("#brand").onclick = () => openSettings("creditos");
 SA(".tgl").forEach(t => t.onclick = () => save(t.dataset.k, t.classList.contains("on") ? "no" : "si"));
+S("#sResetOrder").onclick = async () => {
+  const r = await api("/api/resetorder").catch(() => ({}));
+  if(!r.ok){ toast(r.error, true); return; }
+  state = r.state; render(); S("#sResetOrder").disabled = true; toast("Instalados ordenados por nombre");
+};
 SA(".inp[data-k], .sel[data-k]").forEach(i => i.onchange = () => i.value.trim() && save(i.dataset.k, i.value.trim()));
 S("#sParticles").oninput = e => { setStarDensity(e.target.value); S("#sParticlesVal").textContent = e.target.value + " %"; };
 S("#sParticles").onchange = e => save("particulas", e.target.value);

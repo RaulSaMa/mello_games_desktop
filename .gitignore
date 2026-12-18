@@ -10,8 +10,13 @@ MelloIncrementales.ini
 /*.txt
 
 # Datos generados en tiempo de ejecución: solo se versiona la interfaz
-_launcher/*
-!_launcher/index.html
+bin/*
+!bin/index.html
+# Restos de la carpeta de antes (hasta la 1.19): Aurora los pasa solos a bin
+_launcher/
 
-# Notas de contexto para Claude: solo locales
-CLAUDE.md
+# Listas de cada uno (Pasados.txt, Pendientes.txt): locales, nunca se suben
+user_config/
+
+# Herramientas de desarrollo (empaquetar y publicar releases): solo locales
+tools/
