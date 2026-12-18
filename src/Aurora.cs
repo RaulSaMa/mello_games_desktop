@@ -1,4 +1,4 @@
-// MelloIncrementales: lanzador local de juegos pendientes.
+// Aurora: lanzador local de juegos pendientes.
 // Servidor HTTP mínimo en 127.0.0.1 que sirve la interfaz (_launcher\index.html)
 // y abre una ventana de Edge en modo aplicación. Se cierra solo al cerrar la ventana.
 using System;
@@ -37,10 +37,11 @@ public class Db
     public Dictionary<string, PassedEntry> Passed { get; set; } // clave: título normalizado
 }
 
-// Configuración leída de MelloIncrementales.ini (junto al .exe). Si no existe se crea con estos valores.
+// Configuración leída de Aurora.ini (junto al .exe). Si no existe se crea con estos valores.
 public class Config
 {
-    public string Title = "MelloIncrementales";
+    public static readonly string[] Themes = { "clasica", "boreal", "lavanda", "monograma" };
+    public string Theme = "boreal";            // clasica | boreal | lavanda | monograma
     public string GamesFolder = "";            // vacío = carpeta del programa
     public string PasadosFile = "Pasados.txt"; // relativo a GamesFolder o ruta completa
     public int Port = 47821;
@@ -56,7 +57,21 @@ public class Config
     public string Browser = "edge";            // edge | predeterminado
     public bool Maximized = true;
 
-    public const string FileName = "MelloIncrementales.ini";
+    public const string FileName = "Aurora.ini";
+    public const string LegacyName = "MelloIncrementales";   // nombre del programa hasta la v1.2
+
+    // v1.3: el programa pasó de llamarse MelloIncrementales a Aurora. Su .ini se renombra (sin la opción
+    // Titulo, que ya no existe, y con los comentarios al día) para que nadie pierda su configuración.
+    public static void MigrateLegacy(string appDir)
+    {
+        string path = Path.Combine(appDir, FileName), old = Path.Combine(appDir, LegacyName + ".ini");
+        if (File.Exists(path) || !File.Exists(old)) return;
+        var lines = File.ReadAllLines(old, Encoding.UTF8).ToList();
+        int t = lines.FindIndex(l => Regex.IsMatch(l, @"^\s*Titulo\s*=", RegexOptions.IgnoreCase));
+        if (t >= 0) { lines.RemoveAt(t); if (t > 0 && lines[t - 1].Contains("Nombre que aparece arriba")) lines.RemoveAt(t - 1); }
+        File.WriteAllText(path, string.Join("\r\n", lines).Replace(LegacyName, "Aurora"), new UTF8Encoding(true));
+        try { File.Delete(old); } catch { }
+    }
 
     public static Config Load(string appDir)
     {
@@ -97,7 +112,7 @@ public class Config
 
     // Nombre canónico de cada clave del .ini (la clave interna va en minúsculas).
     public static readonly Dictionary<string, string> IniKeys = new Dictionary<string, string> {
-        { "titulo", "Titulo" }, { "carpetajuegos", "CarpetaJuegos" }, { "archivopasados", "ArchivoPasados" }, { "puerto", "Puerto" },
+        { "tema", "Tema" }, { "carpetajuegos", "CarpetaJuegos" }, { "archivopasados", "ArchivoPasados" }, { "puerto", "Puerto" },
         { "almarcarpasado", "AlMarcarPasado" }, { "limpiarcarpetas", "LimpiarCarpetas" }, { "sufijocarpeta", "SufijoCarpeta" },
         { "archivosbasura", "ArchivosBasura" }, { "pais", "Pais" }, { "idioma", "Idioma" }, { "navegador", "Navegador" }, { "maximizada", "Maximizada" }
     };
@@ -107,7 +122,7 @@ public class Config
     {
         v = (v ?? "").Trim();
         switch (k) {
-            case "titulo": if (v == "" || v.Length > 40) return null; Title = v; return v;
+            case "tema": v = v.ToLowerInvariant(); if (!Themes.Contains(v)) return null; Theme = v; return v;
             case "carpetajuegos": GamesFolder = v; return v;
             case "archivopasados":
                 if (v == "" || v.IndexOfAny(Path.GetInvalidPathChars()) >= 0) return null; PasadosFile = v; return v;
@@ -146,16 +161,14 @@ public class Config
     {
         return string.Join("\r\n", new[] {
             "; ================================================================",
-            ";  Configuración de MelloIncrementales",
+            ";  Configuración de Aurora",
             ";  Edítalo con el Bloc de notas y vuelve a abrir el programa.",
             ";  Las líneas que empiezan por ; son comentarios.",
             "; ================================================================",
             "",
             "[General]",
-            "; Nombre que aparece arriba en la ventana.",
-            "Titulo=" + Title,
             "; Carpeta donde están las carpetas de los juegos.",
-            "; Vacío = la misma carpeta donde está MelloIncrementales.exe",
+            "; Vacío = la misma carpeta donde está Aurora.exe",
             "; Ejemplo: CarpetaJuegos=D:\\Juegos\\Pendientes",
             "; También se puede elegir desde el botón 📁 de abajo a la derecha en la app.",
             "CarpetaJuegos=" + GamesFolder,
@@ -189,6 +202,12 @@ public class Config
             "Idioma=" + SteamLanguage,
             "",
             "[Ventana]",
+            "; Colores de la app:",
+            ";   clasica   = Aurora clásica (celeste y morado a partes iguales)",
+            ";   boreal    = Noche boreal (azul marino, celeste y lila)",
+            ";   lavanda   = Amanecer lavanda (morado con brillo celeste)",
+            ";   monograma = Monograma (negro con celeste y violeta)",
+            "Tema=" + Theme,
             "; edge = ventana propia sin barras | predeterminado = navegador por defecto",
             "Navegador=" + Browser,
             "Maximizada=" + YesNo(Maximized),
@@ -297,6 +316,8 @@ public static class App
     public static void Main()
     {
         AppDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+        try { Config.MigrateLegacy(AppDir); }
+        catch (Exception ex) { Fatal("No pude pasar tu configuración de " + Config.LegacyName + ".ini a " + Config.FileName + ":\n" + ex.Message); return; }
         try { cfg = Config.Load(AppDir); }
         catch (Exception ex) { Fatal("No pude leer " + Config.FileName + ":\n" + ex.Message); return; }
 
@@ -304,7 +325,7 @@ public static class App
         if (!Directory.Exists(Root)) {
             var answer = System.Windows.Forms.MessageBox.Show(
                 "La carpeta de juegos no existe:\n" + Root + "\n\n¿Quieres elegir otra?",
-                "MelloIncrementales", System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Warning);
+                "Aurora", System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Warning);
             string picked = answer == System.Windows.Forms.DialogResult.Yes ? FolderPicker.Pick("Elige la carpeta de tus juegos", null) : null;
             string why = picked == null ? null : CheckGamesFolder(picked);
             if (picked == null || why != null) { if (why != null) Fatal(why); return; }
@@ -322,7 +343,7 @@ public static class App
         if (listener == null) {
             replaced = ReplaceOldInstance();
             listener = TryListen();
-            if (listener == null) { Fatal("Hay otra copia de MelloIncrementales abierta que no se deja cerrar\n(o el puerto " + cfg.Port + " lo usa otro programa)."); return; }
+            if (listener == null) { Fatal("Hay otra copia de Aurora abierta que no se deja cerrar\n(o el puerto " + cfg.Port + " lo usa otro programa)."); return; }
         }
 
         InitLog();
@@ -330,8 +351,17 @@ public static class App
         Log("INFO", "Arranque · juegos en " + Root + " · pasados en " + PasadosPath + " · puerto " + cfg.Port);
         if (replaced != null) Log("INFO", "Cerrada la instancia anterior (" + replaced + ")");
         // Restos de una actualización: el .exe viejo ya no está en uso
-        try { string old = Path.Combine(AppDir, "MelloIncrementales.old.exe"); if (File.Exists(old)) { File.Delete(old); Log("INFO", "Actualización completada (v" + AppVersion + ")"); } }
-        catch (Exception ex) { Warn("No pude borrar MelloIncrementales.old.exe: " + ex.Message); }
+        // (y los de antes del cambio de nombre, MelloIncrementales.exe y su .old; la copia vieja puede tardar
+        //  un poco en soltarlos)
+        new Thread(() => {
+            foreach (var name in new[] { "Aurora.old.exe", Config.LegacyName + ".old.exe", Config.LegacyName + ".exe" }) {
+                string old = Path.Combine(AppDir, name);
+                for (int i = 0; i < 10 && File.Exists(old); i++) {
+                    try { File.Delete(old); Log("INFO", "Borrado " + name + (name.EndsWith(".old.exe") ? ": actualización completada (v" + AppVersion + ")" : "")); }
+                    catch (Exception ex) { if (i == 9) Warn("No pude borrar " + name + ": " + ex.Message); else Thread.Sleep(1000); }
+                }
+            }
+        }) { IsBackground = true }.Start();
         InitUpdater();
         MigratePasados();
         EnsurePasados();
@@ -357,7 +387,7 @@ public static class App
     }
 
     // ---------- Actualizaciones (solo si el programa está dentro de un clon de git) ----------
-    public const string AppVersion = "1.2";
+    public const string AppVersion = "1.3";
     static string GitExe;                       // null = sin git o sin .git: no hay actualizaciones
     static readonly object UpdLock = new object();
     static bool updBusy;
@@ -424,8 +454,8 @@ public static class App
         lock (UpdLock) return new { status = updStatus, busy = updBusy, changes = updChanges.Take(15).ToArray(), count = updChanges.Length };
     }
 
-    static string ExePath { get { return Path.Combine(AppDir, "MelloIncrementales.exe"); } }
-    static string OldExePath { get { return Path.Combine(AppDir, "MelloIncrementales.old.exe"); } }
+    static string ExePath { get { return Path.Combine(AppDir, "Aurora.exe"); } }
+    static string OldExePath { get { return Path.Combine(AppDir, "Aurora.old.exe"); } }
 
     // Paso 1: traer los cambios. El .exe va compilado en el repositorio, pero el que está en marcha
     // no se puede sobrescribir: se renombra a .old (eso sí se puede) y git deja el nuevo en su sitio.
@@ -438,7 +468,7 @@ public static class App
             if (File.Exists(OldExePath)) File.Delete(OldExePath);
             if (File.Exists(ExePath)) File.Move(ExePath, OldExePath);
             // Si el .exe está versionado, se restaura el de HEAD para que el árbol quede limpio antes del pull
-            if (Git("ls-files --error-unmatch MelloIncrementales.exe").Item1 == 0) Git("checkout -- MelloIncrementales.exe");
+            if (Git("ls-files --error-unmatch Aurora.exe").Item1 == 0) Git("checkout -- Aurora.exe");
             var r = Git("pull --ff-only --quiet");
             if (r.Item1 != 0) throw new Exception("git pull falló: " + r.Item2.Trim());
         } catch (Exception ex) {
@@ -455,17 +485,14 @@ public static class App
         try { if (!File.Exists(ExePath) && File.Exists(OldExePath)) File.Move(OldExePath, ExePath); } catch { }
     }
 
-    // Paso 2: dejar listo el .exe nuevo (normalmente ya viene compilado; si no, se compila) y relanzar.
+    // Paso 2: comprobar que el pull ha traído el .exe nuevo (siempre va compilado en el repositorio:
+    // aquí nunca se compila nada) y relanzar.
     static object UpdateBuild()
     {
         if (!updBusy) return new { ok = false, error = "Primero hay que descargar" };
         string exe = ExePath;
         try {
-            if (!File.Exists(exe)) {
-                Log("INFO", "Actualizando: el repositorio no trae el .exe, lo compilo");
-                var r = RunProc("cmd.exe", "/c \"\"" + Path.Combine(AppDir, "src", "build.bat") + "\"\"", AppDir, 180000);
-                if (r.Item1 != 0 || !File.Exists(exe)) throw new Exception("la compilación falló: " + r.Item2.Trim());
-            }
+            if (!File.Exists(exe)) throw new Exception("el repositorio no trae " + Path.GetFileName(exe));
         } catch (Exception ex) {
             RestoreOldExe();
             updBusy = false;
@@ -556,13 +583,13 @@ public static class App
     // ---------- Ajustes desde la app ----------
     // Solo las opciones seguras de tocar desde la interfaz (puerto y sufijo quedan para el .ini).
     static readonly string[] EditableKeys = {
-        "titulo", "archivopasados", "almarcarpasado", "limpiarcarpetas", "archivosbasura", "pais", "idioma", "navegador", "maximizada"
+        "tema", "archivopasados", "almarcarpasado", "limpiarcarpetas", "archivosbasura", "pais", "idioma", "navegador", "maximizada"
     };
 
     static object Settings()
     {
         return new {
-            gamesFolder = Root, pasadosFile = cfg.PasadosFile, pasadosPath = PasadosPath, title = cfg.Title, onPassed = cfg.OnPassed,
+            gamesFolder = Root, pasadosFile = cfg.PasadosFile, pasadosPath = PasadosPath, theme = cfg.Theme, onPassed = cfg.OnPassed,
             cleanFolders = cfg.CleanFolders, junkFiles = string.Join("|", cfg.JunkFiles),
             country = cfg.SteamCountry, language = cfg.SteamLanguage, browser = cfg.Browser, maximized = cfg.Maximized,
             iniPath = Path.Combine(AppDir, Config.FileName), logsPath = Path.Combine(DataDir, "logs"),
@@ -603,7 +630,8 @@ public static class App
         catch { return null; }
     }
 
-    // Pide a la instancia anterior que se cierre; si no responde en unos segundos, se fuerza.
+    // Pide a la instancia anterior que se cierre y espera a que deje libre el puerto. Nunca se fuerza el cierre
+    // de ningún proceso: si no se cierra, Main avisa de que hay otra copia abierta.
     static string ReplaceOldInstance()
     {
         string how = "pedido amable";
@@ -613,40 +641,27 @@ public static class App
             using (req.GetResponse()) { }
         } catch { how = "no respondía"; }
 
-        for (int i = 0; i < 30; i++) { // hasta ~6 s
+        for (int i = 0; i < 40; i++) { // hasta ~8 s
             Thread.Sleep(200);
             var probe = TryListen(); if (probe != null) { probe.Stop(); return how; }
         }
-        // A la fuerza: otras copias del programa y su ventana de Edge (solo la de nuestro perfil)
-        int me = Process.GetCurrentProcess().Id;
-        foreach (var p in Process.GetProcessesByName(Process.GetCurrentProcess().ProcessName))
-            using (p) if (p.Id != me) try { p.Kill(); p.WaitForExit(3000); } catch { }
-        CloseEdgeWindow(true);
-        Thread.Sleep(500);
-        return "forzado";
+        return "no se cerró";
     }
 
-    // Perfil de Edge propio: así la ventana es un proceso aparte que podemos cerrar sin tocar tu Edge normal.
-    static string EdgeProfile { get { return Path.Combine(DataDir, "edge-perfil"); } }
+    // Cierre pedido por otra copia: la propia página se cierra sola (consulta /api/alive cada segundo).
+    // Se espera a que avise con /api/bye, o como mucho 3 s, y se sale.
+    static readonly string InstanceId = Guid.NewGuid().ToString("N").Substring(0, 8);
+    static volatile bool quitting;
+    static readonly ManualResetEvent pageGone = new ManualResetEvent(false);
 
-    static void CloseEdgeWindow(bool force)
+    static void QuitSoon()
     {
-        try {
-            string marker = EdgeProfile.ToLowerInvariant();
-            using (var s = new System.Management.ManagementObjectSearcher(
-                "SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = 'msedge.exe'"))
-            foreach (System.Management.ManagementObject mo in s.Get()) {
-                string cmd = (mo["CommandLine"] as string ?? "").ToLowerInvariant();
-                if (!cmd.Contains(marker) || cmd.Contains("--type=")) continue; // solo el proceso principal de nuestro perfil
-                try {
-                    using (var p = Process.GetProcessById(Convert.ToInt32(mo["ProcessId"]))) {
-                        if (!force && p.CloseMainWindow() && p.WaitForExit(4000)) continue;
-                        p.Kill();
-                    }
-                } catch { }
-            }
-        } catch (Exception ex) { Warn("No pude cerrar la ventana anterior de Edge: " + ex.Message); }
+        quitting = true;
+        new Thread(() => { pageGone.WaitOne(3000); Thread.Sleep(200); Environment.Exit(0); }).Start();
     }
+
+    // Perfil de Edge propio: la ventana de Aurora no se mezcla con tu Edge normal.
+    static string EdgeProfile { get { return Path.Combine(DataDir, "edge-perfil"); } }
 
     static void OpenWindow()
     {
@@ -662,7 +677,7 @@ public static class App
         try { Process.Start(url); } catch (Exception ex) { Error("No pude abrir el navegador: " + ex.Message); }
     }
 
-    // ---------- Log: _launcher\logs\MelloIncrementales_<fecha>.log, uno por ejecución, se guardan 5 ----------
+    // ---------- Log: _launcher\logs\Aurora_<fecha>.log, uno por ejecución, se guardan 5 ----------
     static readonly object LogLock = new object();
     static string LogPath;
     const int LogsToKeep = 5;
@@ -672,9 +687,10 @@ public static class App
         try {
             string dir = Path.Combine(AppDir, "_launcher", "logs");
             Directory.CreateDirectory(dir);
-            LogPath = Path.Combine(dir, "MelloIncrementales_" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".log");
-            foreach (var old in new DirectoryInfo(dir).GetFiles("MelloIncrementales_*.log")
-                         .OrderByDescending(f => f.Name).Skip(LogsToKeep - 1))
+            LogPath = Path.Combine(dir, "Aurora_" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".log");
+            foreach (var old in new DirectoryInfo(dir).GetFiles("Aurora_*.log")
+                         .OrderByDescending(f => f.Name).Skip(LogsToKeep - 1)
+                         .Concat(new DirectoryInfo(dir).GetFiles(Config.LegacyName + "_*.log")))   // logs de antes del cambio de nombre
                 try { old.Delete(); } catch { }
         } catch { }
     }
@@ -694,7 +710,7 @@ public static class App
     static void Fatal(string msg)
     {
         Log("FATAL", msg.Replace("\n", " "));
-        System.Windows.Forms.MessageBox.Show(msg, "MelloIncrementales", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
+        System.Windows.Forms.MessageBox.Show(msg, "Aurora", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
     }
 
     // ---------- HTTP ----------
@@ -723,7 +739,7 @@ public static class App
                     SendFile(stream, Path.Combine(ImgDir, file), "image/jpeg"); return;
                 }
                 object result;
-                if (path.StartsWith("/api/update")) { // git y compilar tardan: fuera del candado
+                if (path.StartsWith("/api/update")) { // git tarda: fuera del candado
                     if (path == "/api/update/check") CheckUpdates();
                     result = path == "/api/update/pull" ? UpdatePull() : path == "/api/update/build" ? UpdateBuild() : UpdateInfo();
                     Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Serialize(result)));
@@ -751,7 +767,7 @@ public static class App
                         case "/api/folder": result = OpenFolder(Arg(args, "id")); break;
                         case "/api/steam": result = OpenSteam(AppIdFor(Arg(args, "id"), Arg(args, "passed") == "1")); break;
                         case "/api/state": result = State(); break;
-                        case "/api/config": result = new { title = cfg.Title, onPassed = cfg.OnPassed, gamesFolder = Root }; break;
+                        case "/api/config": result = new { theme = cfg.Theme, onPassed = cfg.OnPassed, gamesFolder = Root }; break;
                         case "/api/ping": result = new { ok = true }; break;
                         case "/api/settings": result = Settings(); break;
                         case "/api/setsetting": result = SetSetting(Arg(args, "key"), Arg(args, "value")); break;
@@ -759,8 +775,10 @@ public static class App
                         case "/api/quit":
                             Log("INFO", "Se ha abierto otra copia del programa: cierro esta");
                             Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"));
-                            new Thread(() => { CloseEdgeWindow(false); Environment.Exit(0); }).Start();
+                            QuitSoon();
                             return;
+                        case "/api/alive": result = new { id = InstanceId, quit = quitting }; break;
+                        case "/api/bye": pageGone.Set(); result = new { ok = true }; break;
                         case "/api/log": Log(Arg(args, "level") == "error" ? "ERROR-WEB" : "AVISO-WEB", Arg(args, "msg")); result = new { ok = true }; break;
                         case "/api/reload": Scan(); result = State(); break;
                         case "/api/launch": result = Launch(Arg(args, "id")); break;
@@ -893,8 +911,10 @@ public static class App
     {
         string full = Path.GetFullPath(dir).TrimEnd('\\') + "\\", app = AppDir.TrimEnd('\\') + "\\";
         if (app.StartsWith(full, StringComparison.OrdinalIgnoreCase)) return true;            // es la carpeta del programa o la contiene
-        return File.Exists(Path.Combine(dir, "MelloIncrementales.exe"))                       // otra copia del programa
-            || File.Exists(Path.Combine(dir, "src", "MelloIncrementales.cs"));
+        return File.Exists(Path.Combine(dir, "Aurora.exe"))                       // otra copia del programa
+            || File.Exists(Path.Combine(dir, "src", "Aurora.cs"))
+            || File.Exists(Path.Combine(dir, Config.LegacyName + ".exe"))         // o una de antes del cambio de nombre
+            || File.Exists(Path.Combine(dir, "src", Config.LegacyName + ".cs"));
     }
 
     static void Scan()
@@ -905,7 +925,7 @@ public static class App
             if (name.StartsWith("_") || name.StartsWith(".")) continue;
             if (ProgramDirs.Contains(name.ToLowerInvariant()) && string.Equals(Root.TrimEnd('\\'), AppDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) continue;
             if (IsProgramFolder(dir)) {
-                if (!skippedLogged.Contains(dir)) { skippedLogged.Add(dir); Log("INFO", "[" + name + "] Ignorada: es la carpeta de MelloIncrementales (o una copia)"); }
+                if (!skippedLogged.Contains(dir)) { skippedLogged.Add(dir); Log("INFO", "[" + name + "] Ignorada: es la carpeta de Aurora (o una copia)"); }
                 continue;
             }
 
@@ -958,7 +978,7 @@ public static class App
             if (Directory.GetFiles(dir).Length > 0) return;
             var subs = Directory.GetDirectories(dir);
             if (subs.Length != 1) return;
-            string tmp = Path.Combine(dir, "__mello_tmp");
+            string tmp = Path.Combine(dir, "__aurora_tmp");
             Directory.Move(subs[0], tmp); // por si dentro hay algo con el mismo nombre que la subcarpeta
             foreach (var d in Directory.GetDirectories(tmp)) Directory.Move(d, Path.Combine(dir, Path.GetFileName(d)));
             foreach (var f in Directory.GetFiles(tmp)) File.Move(f, Path.Combine(dir, Path.GetFileName(f)));
@@ -1151,7 +1171,7 @@ public static class App
 
         // Primero la carpeta (según AlMarcarPasado): si falla (archivo en uso...), no se marca nada.
         string dir = Path.Combine(Root, id);
-        if (IsProgramFolder(dir)) { Error("[" + id + "] Pasado: rechazado, es la carpeta del propio programa"); return new { ok = false, error = "Esa carpeta es la de MelloIncrementales: no se puede borrar" }; }
+        if (IsProgramFolder(dir)) { Error("[" + id + "] Pasado: rechazado, es la carpeta del propio programa"); return new { ok = false, error = "Esa carpeta es la de Aurora: no se puede borrar" }; }
         if (cfg.OnPassed != "mantener" && Directory.Exists(dir)) {
             try {
                 Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(dir,
@@ -1251,7 +1271,7 @@ public static class App
     static WebClient NewClient()
     {
         var wc = new WebClient { Encoding = Encoding.UTF8 };
-        wc.Headers[HttpRequestHeader.UserAgent] = "Mozilla/5.0 MelloIncrementales";
+        wc.Headers[HttpRequestHeader.UserAgent] = "Mozilla/5.0 Aurora";
         return wc;
     }
 

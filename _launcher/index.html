@@ -2,27 +2,38 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>MelloIncrementales</title>
+<title>Aurora</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230B1030'/%3E%3Cstop offset='1' stop-color='%232A1760'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%2338BDF8'/%3E%3Cstop offset='1' stop-color='%23A78BFA'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='256' height='256' rx='56' fill='url(%23a)'/%3E%3Cpath d='M34 178C78 96 128 160 222 76' stroke='url(%23b)' stroke-width='40' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='70' cy='62' r='12' fill='%23fff'/%3E%3C/svg%3E">
+<script>document.documentElement.dataset.theme = localStorage.getItem("tema") || "boreal";  // sin parpadeo al abrir</script>
 <style>
-  :root{ --text:#f5f5f7; --muted:#8e8e96; --ok:#66d19e; --radius:12px; }
+  /* ---- temas: se eligen en Ajustes → Ventana y se guardan en el .ini (Tema=) ---- */
+  :root{ --muted:#8e8e96; --radius:12px;
+    --bg:#070A1F; --tile:#161C44; --text:#E8EAFF; --ok:#38BDF8; --ok-hi:#7DD3FC; --ok2:#A78BFA; --ink:#04121F;
+    --grad:linear-gradient(120deg,#38BDF8,#38BDF8); --b1:#38BDF8; --b2:#A78BFA; --b3:#6366F1; }
+  html[data-theme="clasica"]{ --bg:#000; --tile:#1C1C24; --text:#F5F5F7; --ok:#7DD3FC; --ok-hi:#BAE6FD; --ok2:#8B5CF6; --ink:#0B0820;
+    --grad:linear-gradient(120deg,#7DD3FC,#A78BFA); --b1:#38BDF8; --b2:#8B5CF6; --b3:#7DD3FC; }
+  html[data-theme="lavanda"]{ --bg:#0A0616; --tile:#1F1538; --text:#F5F3FF; --ok:#A5F3FC; --ok-hi:#CFFAFE; --ok2:#7C3AED; --ink:#0A0616;
+    --grad:linear-gradient(120deg,#A5F3FC,#C4B5FD); --b1:#7C3AED; --b2:#67E8F9; --b3:#8B5CF6; }
+  html[data-theme="monograma"]{ --bg:#000; --tile:#18181F; --text:#FAFAFA; --ok:#67E8F9; --ok-hi:#A5F3FC; --ok2:#C084FC; --ink:#0A0A12;
+    --grad:linear-gradient(90deg,#67E8F9,#C084FC); --b1:#67E8F9; --b2:#C084FC; --b3:#6366F1; }
   *{box-sizing:border-box}
   html,body{height:100%}
-  body{margin:0; overflow:hidden; color:var(--text); background:#000; display:flex; flex-direction:column;
+  body{margin:0; overflow:hidden; color:var(--text); background:var(--bg); transition:background .5s; display:flex; flex-direction:column;
     font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif}
 
   /* ---- fondo animado ---- */
   .bg{position:fixed; inset:0; z-index:-1; overflow:hidden; pointer-events:none}
   .bg i{position:absolute; width:60vmax; height:60vmax; border-radius:50%; filter:blur(90px); opacity:.22; mix-blend-mode:screen}
-  .bg i:nth-child(1){background:#2b6cff; left:-15vmax; top:-20vmax; animation:drift1 38s ease-in-out infinite alternate}
-  .bg i:nth-child(2){background:#a23cff; right:-20vmax; top:10vmax; animation:drift2 46s ease-in-out infinite alternate}
-  .bg i:nth-child(3){background:#00c2a8; left:20vmax; bottom:-30vmax; opacity:.14; animation:drift3 52s ease-in-out infinite alternate}
+  .bg i{transition:background 1s}
+  .bg i:nth-child(1){background:var(--b1); left:-15vmax; top:-20vmax; animation:drift1 38s ease-in-out infinite alternate}
+  .bg i:nth-child(2){background:var(--b2); right:-20vmax; top:10vmax; animation:drift2 46s ease-in-out infinite alternate}
+  .bg i:nth-child(3){background:var(--b3); left:20vmax; bottom:-30vmax; opacity:.14; animation:drift3 52s ease-in-out infinite alternate}
   @keyframes drift1{to{transform:translate(25vmax,18vmax) scale(1.2)}}
   @keyframes drift2{to{transform:translate(-28vmax,22vmax) scale(.85)}}
   @keyframes drift3{to{transform:translate(-18vmax,-20vmax) scale(1.15)}}
   .bg canvas{position:absolute; inset:0}
 
   header{flex:none; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:18px 40px 10px}
-  h1{grid-column:2; margin:0; font-size:24px; font-weight:600; letter-spacing:8px; text-transform:uppercase; text-align:center}
   #reload{grid-column:3; justify-self:end}
   .btn{border:1px solid #ffffff1f; border-radius:999px; padding:9px 18px; font-weight:600; font-size:14px; font-family:inherit; cursor:pointer;
     color:var(--text); background:#1c1c1ecc; backdrop-filter:blur(10px); transition:background .15s, transform .15s, opacity .2s; white-space:nowrap}
@@ -30,8 +41,8 @@
   .btn:disabled{opacity:.6; cursor:wait}
   .btn.primary{background:#f5f5f7; color:#000; border-color:transparent}
   .btn.primary:hover{background:#fff}
-  .btn.okb{background:var(--ok); color:#04140b; border-color:transparent}
-  .btn.okb:hover{background:#7fe0b0}
+  .btn.okb{background:var(--grad); color:var(--ink); border-color:transparent}
+  .btn.okb:hover{background:var(--ok-hi)}
   .armed, .armed:hover{background:#e5484d !important; color:#fff !important; border-color:transparent !important; animation:armed 1s ease-in-out infinite}
   @keyframes armed{50%{box-shadow:0 0 0 4px #e5484d55}}
   .tile .done.armed{opacity:1}
@@ -51,7 +62,7 @@
 
   /* ---- tarjetas ---- */
   .tile{position:relative; cursor:pointer; transition:transform .25s cubic-bezier(.2,.8,.2,1); transform-style:preserve-3d; will-change:transform}
-  .art{position:relative; aspect-ratio:460/215; border-radius:var(--radius); overflow:hidden; background:#1c1c1e;
+  .art{position:relative; aspect-ratio:460/215; border-radius:var(--radius); overflow:hidden; background:var(--tile);
     box-shadow:0 8px 20px #000; transition:box-shadow .25s, filter .3s}
   .art img{width:100%; height:100%; object-fit:cover; display:block; animation:fadein .5s}
   @keyframes fadein{from{opacity:0}}
@@ -63,7 +74,7 @@
     font-weight:700; font-size:12px; font-family:inherit; cursor:pointer; background:#000a; color:#fff; backdrop-filter:blur(10px);
     opacity:0; transform:translateY(-4px); transition:opacity .2s, transform .2s, background .2s}
   .tile:hover .chip-btn{opacity:1; transform:none}
-  .done{right:8px} .done:hover{background:var(--ok); color:#04140b}
+  .done{right:8px} .done:hover{background:var(--ok); color:var(--ink)}
   .info{left:8px; width:26px; height:26px; padding:0; display:grid; place-items:center; font-size:14px} .info:hover{background:#fff; color:#000}
   .tile.launching .art{animation:pulse .9s}
   @keyframes pulse{50%{box-shadow:0 0 0 5px #ffffffaa,0 30px 60px #000}}
@@ -77,7 +88,7 @@
 
   .passed{cursor:default}
   .passed .art{filter:grayscale(1) brightness(.45)}
-  .passed:hover .art{filter:grayscale(.15) brightness(.95); box-shadow:0 20px 40px #000,0 0 0 1px #66d19e66}
+  .passed:hover .art{filter:grayscale(.15) brightness(.95); box-shadow:0 20px 40px #000,0 0 0 1px color-mix(in srgb,var(--ok2) 50%,transparent)}
 
   .arriving{animation:arrive .5s}
   @keyframes arrive{from{opacity:0; transform:scale(.85)}}
@@ -94,8 +105,8 @@
   .status{display:flex; align-items:center; gap:8px; font-size:12px; font-weight:700; letter-spacing:2px; text-transform:uppercase; color:var(--muted)}
   .status .dot{width:9px; height:9px; border-radius:50%; background:#8e8e96}
   .status.live{color:var(--ok)}
-  .status.live .dot{background:var(--ok); box-shadow:0 0 0 0 #66d19e; animation:live 1.6s infinite}
-  @keyframes live{70%{box-shadow:0 0 0 9px #66d19e00}}
+  .status.live .dot{background:var(--ok); box-shadow:0 0 0 0 var(--ok); animation:live 1.6s infinite}
+  @keyframes live{70%{box-shadow:0 0 0 9px transparent}}
   .now .tile .art{border-radius:14px}
   .now h3{margin:0; font-size:22px; line-height:1.2}
   .now .desc{margin:0; color:#c7c7cc; font-size:14px; line-height:1.5; max-width:900px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden}
@@ -134,7 +145,7 @@
   .addp{all:unset; cursor:pointer; width:22px; height:22px; margin-left:4px; align-self:center; display:grid; place-items:center;
     border:1.5px solid #ffffff55; border-radius:5px; transform:rotate(45deg); transition:.2s; color:#d1d1d6}
   .addp span{transform:rotate(-45deg); font-size:17px; font-weight:600; line-height:1; margin-top:-1px}
-  .addp:hover, .addp.on{border-color:var(--ok); color:var(--ok); background:#66d19e1a; box-shadow:0 0 14px #66d19e55; transform:rotate(135deg)}
+  .addp:hover, .addp.on{border-color:var(--ok); color:var(--ok); background:color-mix(in srgb,var(--ok) 10%,transparent); box-shadow:0 0 14px color-mix(in srgb,var(--ok) 33%,transparent); transform:rotate(135deg)}
   .addp:hover span, .addp.on span{transform:rotate(-135deg)}
   .addbox{position:absolute; left:0; top:calc(100% + 10px); width:min(460px,90vw); padding:12px; border-radius:16px; font-size:14px; font-weight:400;
     background:#151517f7; border:1px solid #ffffff22; box-shadow:0 30px 80px #000d; backdrop-filter:blur(24px);
@@ -153,14 +164,14 @@
   .addbox small{color:var(--muted); font-size:11.5px}
 
   /* ---- Actualización ---- */
-  .updwrap{grid-column:1; justify-self:start; position:relative}
-  #update{display:none; align-items:center; gap:8px; background:var(--ok); color:#04140b; border-color:transparent; animation:updglow 2.4s ease-in-out infinite}
+  .updwrap{position:relative}
+  #update{display:none; align-items:center; gap:8px; background:var(--grad); color:var(--ink); border-color:transparent; animation:updglow 2.4s ease-in-out infinite}
   #update.show{display:inline-flex; animation:arrive .4s, updglow 2.4s ease-in-out .4s infinite}
-  #update:hover{background:#7fe0b0}
-  #update .n{background:#04140b22; border-radius:99px; padding:1px 8px; font-size:12px}
-  @keyframes updglow{50%{box-shadow:0 0 0 6px #66d19e33, 0 0 24px #66d19e55}}
-  #update.working{cursor:progress; color:#04140b; animation:none;
-    background:repeating-linear-gradient(-45deg,#66d19e 0 14px,#8ee8bb 14px 28px); background-size:40px 40px; animation:stripes .8s linear infinite}
+  #update:hover{background:var(--ok-hi)}
+  #update .n{background:color-mix(in srgb,var(--ink) 14%,transparent); border-radius:99px; padding:1px 8px; font-size:12px}
+  @keyframes updglow{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--ok) 20%,transparent), 0 0 24px color-mix(in srgb,var(--ok) 33%,transparent)}}
+  #update.working{cursor:progress; color:var(--ink); animation:none;
+    background:repeating-linear-gradient(-45deg,var(--ok) 0 14px,var(--ok2) 14px 28px); background-size:40px 40px; animation:stripes .8s linear infinite}
   #update.working .ico{display:inline-block; animation:spin .9s linear infinite}
   @keyframes stripes{to{background-position:40px 0}}
   .updpop{position:absolute; top:calc(100% + 10px); left:0; z-index:30; width:min(420px,80vw); padding:14px 16px; border-radius:14px;
@@ -177,6 +188,13 @@
   #gear:hover{opacity:1; transform:rotate(60deg)}
   #appFolder{position:fixed; right:74px; bottom:18px; z-index:20; width:44px; height:44px; padding:0; display:grid; place-items:center; font-size:19px; opacity:.55}
   #appFolder:hover{opacity:1}
+  /* Identidad: el icono de Aurora arriba a la izquierda (abre los créditos), sin título */
+  .hleft{grid-column:1; justify-self:start; display:flex; align-items:center; gap:16px}
+  #brand{all:unset; width:40px; height:40px; cursor:pointer; opacity:.85; transition:opacity .2s, transform .2s}
+  #brand:hover{opacity:1; transform:translateY(-2px) rotate(-4deg)}
+  #brand svg{width:40px; height:40px; display:block; filter:drop-shadow(0 4px 16px color-mix(in srgb,var(--ok) 45%,transparent))}
+  .opts.themes{grid-template-columns:repeat(4,1fr)}
+  .opt .sw{display:block; height:30px; border-radius:8px; border:1px solid #ffffff1a; margin-bottom:4px}
   #setBg{position:fixed; inset:0; z-index:40; background:#000a; backdrop-filter:blur(6px); opacity:0; pointer-events:none; transition:opacity .25s}
   #settings{position:fixed; left:50%; top:50%; z-index:41; width:min(860px,94vw); height:min(580px,90vh); transform:translate(-50%,-48%) scale(.97);
     opacity:0; pointer-events:none; transition:opacity .25s, transform .3s cubic-bezier(.2,.8,.2,1);
@@ -209,7 +227,7 @@
   .opt{all:unset; cursor:pointer; padding:14px; border-radius:14px; border:1px solid #ffffff1a; background:#ffffff08; display:flex; flex-direction:column; gap:6px; transition:.15s}
   .opt:hover{background:#ffffff10}
   .opt b{font-size:14px} .opt span{font-size:12.5px; color:var(--muted); line-height:1.4}
-  .opt.on{border-color:var(--ok); background:#66d19e14; box-shadow:0 0 0 1px var(--ok) inset}
+  .opt.on{border-color:var(--ok); background:color-mix(in srgb,var(--ok) 8%,transparent); box-shadow:0 0 0 1px var(--ok) inset}
   .opt.danger.on{border-color:#e5484d; background:#e5484d14; box-shadow:0 0 0 1px #e5484d inset}
   .seg{display:inline-flex; padding:4px; border-radius:12px; background:#0008; border:1px solid #ffffff1a; gap:4px; align-self:flex-start}
   .seg button{all:unset; cursor:pointer; padding:8px 16px; border-radius:9px; font-size:13.5px; font-weight:600; color:#c7c7cc}
@@ -218,7 +236,7 @@
   .switch div b{display:block; font-size:14px; margin-bottom:3px} .switch div span{font-size:12.5px; color:var(--muted)}
   .tgl{all:unset; cursor:pointer; flex:none; width:46px; height:26px; border-radius:99px; background:#3a3a3c; position:relative; transition:background .2s}
   .tgl::after{content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#fff; transition:transform .2s}
-  .tgl.on{background:var(--ok)} .tgl.on::after{transform:translateX(20px)}
+  .tgl.on{background:var(--grad)} .tgl.on::after{transform:translateX(20px)}
   .junk{display:flex; flex-wrap:wrap; gap:6px}
   .junk span{display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-family:Consolas,monospace; padding:5px 6px 5px 11px; border-radius:99px; background:#ffffff14}
   .junk span button{all:unset; cursor:pointer; width:18px; height:18px; border-radius:50%; display:grid; place-items:center; font-size:11px; color:#aaa}
@@ -226,10 +244,10 @@
   .note{font-size:12.5px; color:#ffcf6b; background:#ffcf6b12; border:1px solid #ffcf6b33; padding:9px 12px; border-radius:10px}
   .credits{align-items:center; text-align:center; justify-content:center; height:100%; gap:14px}
   .credits .logo{font-size:44px; font-weight:800; letter-spacing:2px; line-height:1;
-    background:linear-gradient(120deg,#ff9ad5,#b69cff 45%,#7fd8ff); -webkit-background-clip:text; background-clip:text; color:transparent;
-    filter:drop-shadow(0 6px 30px #b69cff55); animation:glow 6s ease-in-out infinite}
-  @keyframes glow{50%{filter:drop-shadow(0 6px 40px #7fd8ff66)}}
-  .credits .moon{font-size:46px; animation:float 5s ease-in-out infinite}
+    background:linear-gradient(120deg,var(--ok),var(--ok2)); -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 6px 30px color-mix(in srgb,var(--ok2) 33%,transparent)); animation:glow 6s ease-in-out infinite}
+  @keyframes glow{50%{filter:drop-shadow(0 6px 40px color-mix(in srgb,var(--ok) 40%,transparent))}}
+  .credits .moon{width:84px; height:84px; animation:float 5s ease-in-out infinite; filter:drop-shadow(0 10px 30px #38bdf844)}
   @keyframes float{50%{transform:translateY(-8px)}}
   .credits .by{color:var(--muted); font-size:14px; letter-spacing:3px; text-transform:uppercase}
   .credits .app{font-size:18px; font-weight:700}
@@ -244,15 +262,28 @@
 </style>
 </head>
 <body>
-<div class="bg"><i></i><i></i><i></i><canvas id="stars"></canvas></div>
-<button class="btn" id="gear" title="Ajustes">⚙</button>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="icoBg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0B1030"/><stop offset="1" stop-color="#2A1760"/></linearGradient>
+    <linearGradient id="icoRb" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#A78BFA"/></linearGradient>
+  </defs>
+  <symbol id="aurIco" viewBox="0 0 256 256">
+    <rect width="256" height="256" rx="56" fill="url(#icoBg)"/>
+    <path d="M34 178C78 96 128 160 222 76" stroke="url(#icoRb)" stroke-width="34" stroke-linecap="round" fill="none"/>
+    <path d="M34 218C88 160 142 206 222 140" stroke="url(#icoRb)" stroke-width="16" stroke-linecap="round" fill="none" opacity=".55"/>
+    <circle cx="70" cy="62" r="7" fill="#fff"/><circle cx="118" cy="40" r="4" fill="#fff" opacity=".8"/><circle cx="190" cy="186" r="4" fill="#fff" opacity=".7"/>
+  </symbol>
+</svg>
+<div class="bg"><i></i><i></i><i></i><canvas id="stars"></canvas></div><button class="btn" id="gear" title="Ajustes">⚙</button>
 <button class="btn" id="appFolder" title="Abrir la carpeta del programa">📁</button>
 <header>
+  <div class="hleft">
+  <button id="brand" title="Aurora" aria-label="Aurora: créditos"><svg><use href="#aurIco"/></svg></button>
   <div class="updwrap">
     <button class="btn" id="update"><span class="ico">⬆</span> <span class="lbl">Actualizar</span> <span class="n"></span></button>
     <div class="updpop"><b>Novedades</b><ul id="updList"></ul><small>Se descarga y el programa se reinicia solo. Tu configuración y tus juegos no se tocan.</small></div>
   </div>
-  <h1>MelloIncrementales</h1>
+  </div>
   <button class="btn" id="reload"><span class="ico">⟳</span> Recargar</button>
 </header>
 <div class="layout">
@@ -358,8 +389,13 @@
       <h3>Ventana</h3>
       <p class="lead">Aspecto y forma de abrir el programa.</p>
       <div class="field">
-        <label for="sTitle">Título</label>
-        <input class="inp" id="sTitle" data-k="titulo" maxlength="40" spellcheck="false">
+        <label>Tema</label>
+        <div class="opts themes" data-k="tema">
+          <button class="opt" data-v="clasica"><i class="sw" style="background:linear-gradient(90deg,#07070D 0 34%,#7DD3FC 34% 67%,#8B5CF6 67%)"></i><b>Aurora clásica</b><span>Celeste y morado a partes iguales.</span></button>
+          <button class="opt" data-v="boreal"><i class="sw" style="background:linear-gradient(90deg,#0B1030 0 34%,#38BDF8 34% 67%,#A78BFA 67%)"></i><b>Noche boreal</b><span>Azul marino, celeste y lila.</span></button>
+          <button class="opt" data-v="lavanda"><i class="sw" style="background:linear-gradient(90deg,#120B24 0 34%,#7C3AED 34% 67%,#A5F3FC 67%)"></i><b>Amanecer lavanda</b><span>Morado con brillo celeste.</span></button>
+          <button class="opt" data-v="monograma"><i class="sw" style="background:linear-gradient(90deg,#0A0A12 0 34%,#67E8F9 34% 67%,#C084FC 67%)"></i><b>Monograma</b><span>Negro con celeste y violeta.</span></button>
+        </div>
       </div>
       <div class="field">
         <label>Abrir en</label>
@@ -369,16 +405,16 @@
       <div class="note">“Abrir en” y “Abrir maximizada” se aplican la próxima vez que abras el programa.</div>
       <div class="field">
         <label>Avanzado</label>
-        <div class="row"><button class="btn" data-open="ini">📝 Editar MelloIncrementales.ini</button><button class="btn" data-open="logs">📄 Ver logs</button></div>
+        <div class="row"><button class="btn" data-open="ini">📝 Editar Aurora.ini</button><button class="btn" data-open="logs">📄 Ver logs</button></div>
         <div class="hint">El puerto y la regla de nombres de carpeta solo se cambian en el .ini.</div>
       </div>
     </div>
 
     <div class="set-page credits" data-p="creditos">
-      <div class="moon">🌙</div>
+      <svg class="moon" aria-hidden="true"><use href="#aurIco"/></svg>
       <div class="logo">MelloDream</div>
       <div class="by">presenta</div>
-      <div class="app" id="cApp">MelloIncrementales</div>
+      <div class="app">Aurora</div>
       <small>Un lanzador para ordenar la pila de incrementales pendientes, uno a uno, hasta el último número.</small>
       <button class="btn" data-open="github">GitHub ↗</button>
       <button class="btn" id="sCheckUpd" hidden>🔄 Buscar actualizaciones</button>
@@ -396,7 +432,7 @@ const api = (p, args={}) => fetch(p + "?" + new URLSearchParams(args)).then(r =>
 let state = {pending:[], passed:[], playing:null};
 const infoCache = {};
 
-// Errores de la página → MelloIncrementales.log
+// Errores de la página → log de Aurora
 const logWeb = (msg, level="error") => fetch("/api/log?" + new URLSearchParams({level, msg: String(msg).slice(0, 800)})).catch(() => {});
 addEventListener("error", e => logWeb(`JS: ${e.message} (${(e.filename||"").split("/").pop()}:${e.lineno})`));
 addEventListener("unhandledrejection", e => logWeb(`JS promesa: ${e.reason?.stack || e.reason}`));
@@ -655,9 +691,25 @@ document.addEventListener("mouseout", e => {
 })();
 
 setInterval(refreshPlaying, 10000); // también sirve de "sigo vivo" para el servidor
-let cfg = {title:"MelloIncrementales", onPassed:"papelera"};
-function applyTitle(t){ cfg.title = t; document.title = t; $("h1").textContent = t; $("#cApp").textContent = t; }
-api("/api/config").then(c => { cfg = c; applyTitle(c.title); }).catch(() => {});
+
+// Cierre: cuando se abre otra copia (o la versión nueva tras actualizar), esta ventana se cierra sola.
+// Se cierra si el programa lo pide, si en el puerto ya responde otra copia, o si el programa ya no está.
+let myId = null, aliveFails = 0;
+function closeWindow(){
+  window.close();   // en la ventana propia de Edge funciona; en una pestaña normal puede que no
+  setTimeout(() => { document.body.innerHTML = `<p style="margin:auto; color:var(--muted); font-size:15px">Aurora se ha cerrado. Ya puedes cerrar esta ventana.</p>`; }, 400);
+}
+const aliveTimer = setInterval(async () => {
+  try{
+    const r = await fetch("/api/alive").then(x => x.json()); aliveFails = 0;
+    myId ??= r.id;
+    if(r.quit){ clearInterval(aliveTimer); await fetch("/api/bye").catch(() => {}); closeWindow(); }
+    else if(r.id !== myId){ clearInterval(aliveTimer); closeWindow(); }
+  } catch { if(++aliveFails >= 3 && !updating){ clearInterval(aliveTimer); closeWindow(); } }
+}, 1000);
+let cfg = {onPassed:"papelera"};
+function applyTheme(t){ if(!t) return; document.documentElement.dataset.theme = t; try{ localStorage.setItem("tema", t); }catch{} }
+api("/api/config").then(c => { cfg = c; applyTheme(c.theme); }).catch(() => {});
 
 // ---------- Ajustes ----------
 const S = s => $("#settings").querySelector(s), SA = s => $("#settings").querySelectorAll(s);
@@ -667,8 +719,9 @@ function fillSettings(s){
   sets = s;
   S("#sFolder").textContent = s.gamesFolder; S("#sFolder").title = s.gamesFolder;
   S("#sPasados").value = s.pasadosFile; S("#sPasadosPath").textContent = s.pasadosPath;
-  S("#sTitle").value = s.title; S("#sLang").value = s.language; S("#sCountry").value = s.country;
+  S("#sLang").value = s.language; S("#sCountry").value = s.country;
   SA('.opts[data-k="almarcarpasado"] .opt').forEach(b => b.classList.toggle("on", b.dataset.v === s.onPassed));
+  SA('.opts[data-k="tema"] .opt').forEach(b => b.classList.toggle("on", b.dataset.v === s.theme));
   SA('.seg[data-k="navegador"] button').forEach(b => b.classList.toggle("on", b.dataset.v === s.browser));
   S('.tgl[data-k="limpiarcarpetas"]').classList.toggle("on", s.cleanFolders);
   S('.tgl[data-k="maximizada"]').classList.toggle("on", s.maximized);
@@ -696,7 +749,7 @@ async function save(key, value){
   const r = await api("/api/setsetting", {key, value}).catch(() => ({error:"Sin conexión"}));
   if(!r.ok){ toast(r.error || "No se pudo guardar", true); fillSettings(await api("/api/settings")); return; }
   fillSettings(r.settings);
-  cfg.onPassed = r.settings.onPassed; applyTitle(r.settings.title);
+  cfg.onPassed = r.settings.onPassed; applyTheme(r.settings.theme);
   if(r.state){ state = r.state; render(); fillImages(); }
   if(key === "pais" || key === "idioma") for(const k in infoCache) delete infoCache[k];
   const m = $("#saved"); m.classList.add("show"); clearTimeout(m._h); m._h = setTimeout(() => m.classList.remove("show"), 1400);
@@ -710,8 +763,12 @@ SA(".set-nav button").forEach(b => b.onclick = () => showPage(b.dataset.p));
 SA("[data-open]").forEach(b => b.onclick = () => api("/api/open", {what: b.dataset.open}));
 SA(".opts .opt, .seg button").forEach(b => b.onclick = () => {
   const k = b.closest("[data-k]").dataset.k;
-  if(sets && b.dataset.v !== (k === "navegador" ? sets.browser : sets.onPassed)) save(k, b.dataset.v);
+  const cur = {navegador: sets?.browser, almarcarpasado: sets?.onPassed, tema: sets?.theme}[k];
+  if(!sets || b.dataset.v === cur) return;
+  if(k === "tema") applyTheme(b.dataset.v);   // se ve al momento, sin esperar a que se guarde
+  save(k, b.dataset.v);
 });
+$("#brand").onclick = () => openSettings("creditos");
 SA(".tgl").forEach(t => t.onclick = () => save(t.dataset.k, t.classList.contains("on") ? "no" : "si"));
 SA(".inp[data-k], .sel[data-k]").forEach(i => i.onchange = () => i.value.trim() && save(i.dataset.k, i.value.trim()));
 S("#sJunk").onclick = e => { const b = e.target.closest("button[data-i]"); if(!b) return;

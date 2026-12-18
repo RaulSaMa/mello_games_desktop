@@ -1,7 +1,11 @@
-# El .exe SÍ se versiona: es lo que reciben los demás al actualizar (compila con src\build.bat antes de cada commit)
+# Aurora.exe SÍ se versiona: es lo que reciben los demás al actualizar (compila con src\build.bat antes de cada commit)
+Aurora.old.exe
+# Restos del nombre anterior (MelloIncrementales, hasta la v1.2): Aurora los borra al arrancar
+MelloIncrementales.exe
 MelloIncrementales.old.exe
 
 # Configuración y lista de pasados: locales de cada equipo, nunca se suben
+Aurora.ini
 MelloIncrementales.ini
 /*.txt
 

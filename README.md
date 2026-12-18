@@ -1,4 +1,4 @@
-# MelloIncrementales
+# Aurora
 
 Lanzador de escritorio para Windows para la biblioteca de juegos pendientes. Cada carpeta de juego aparece como una portada al estilo Steam: un clic lo abre y, al pasártelo, lo marcas como pasado y se va a la lista de pasados.
 
@@ -16,7 +16,8 @@ Lanzador de escritorio para Windows para la biblioteca de juegos pendientes. Cad
   - si el juego viene metido en una subcarpeta, lo saca de ella.
 - **Una sola ventana.** Si lo vuelves a abrir, se cierra la ventana anterior.
 - **Ajustes.** Ventana de configuración con secciones y guardado automático.
-- **Actualizaciones.** Si el programa está en un clon de este repositorio, avisa con un botón verde cuando hay cambios nuevos en GitHub y se actualiza y reinicia solo. Sin carpeta `.git` no se usa.
+- **Temas.** Cuatro combinaciones de celeste y morado (Aurora clásica, Noche boreal, Amanecer lavanda y Monograma), a elegir en **⚙ Ajustes → Ventana**. Se guarda en `Tema` del `.ini`.
+- **Actualizaciones.** Si el programa está en un clon de este repositorio, avisa con un botón junto al icono de Aurora cuando hay cambios nuevos en GitHub y se actualiza y reinicia solo. Sin carpeta `.git` no se usa.
 - **Logs.** Cada ejecución crea un log en `_launcher\logs`. Se guardan los 5 últimos.
 
 ## Requisitos
@@ -30,45 +31,58 @@ Lanzador de escritorio para Windows para la biblioteca de juegos pendientes. Cad
 src\build.bat
 ```
 
-Genera `MelloIncrementales.exe` en la raíz del repositorio. Usa el compilador `csc.exe` que viene con .NET Framework.
+Genera `Aurora.exe` en la raíz del repositorio. Usa el compilador `csc.exe` que viene con .NET Framework.
 
 El `.exe` compilado **se sube al repositorio**: es lo que reciben los demás al actualizar, sin compilar nada. Compila antes de cada commit para que el `.exe` y el código vayan siempre a la par.
 
 ## Actualizaciones
 
 1. Al arrancar y cada 30 minutos, el programa hace `git fetch`.
-2. Si `origin/main` tiene commits nuevos, aparece **⬆ Actualizar** en verde, arriba a la izquierda. Al pasar el ratón por encima muestra la lista de cambios.
+2. Si `origin/main` tiene commits nuevos, aparece **⬆ Actualizar** arriba a la izquierda, junto al icono. Al pasar el ratón por encima muestra la lista de cambios.
 3. Al pulsarlo:
-   - Renombra el `.exe` en marcha a `MelloIncrementales.old.exe`.
+   - Renombra el `.exe` en marcha a `Aurora.old.exe`.
    - Hace `git pull --ff-only`.
-   - Arranca la versión nueva, que cierra la anterior con su ventana y borra el `.old`.
+   - Arranca la versión nueva. Esta pide a la anterior que se cierre (su ventana se cierra sola) y borra el `.old`.
 4. Si algo falla, se restaura el `.exe` anterior y queda registrado en el log.
 
+Al actualizar nunca se compila nada: `Aurora.exe` llega ya compilado desde el repositorio.
+
 Qué no se toca nunca al actualizar:
-- `MelloIncrementales.ini`: no está en el repositorio. Si una versión nueva trae opciones nuevas, se añaden al final con su valor por defecto, sin cambiar las tuyas.
+- `Aurora.ini`: no está en el repositorio. Si una versión nueva trae opciones nuevas, se añaden al final con su valor por defecto, sin cambiar las tuyas.
 - Tus juegos, `Pasados.txt` y los datos de `_launcher`.
 
 Casos en los que no se actualiza solo:
 - Si hay archivos versionados modificados en local (por ejemplo, en el PC de quien desarrolla). En ese caso hay que usar `git` a mano.
 - **Si tienes una versión anterior a la 1.2,** que todavía no tiene el botón. Actualiza una vez a mano: cierra el programa y ejecuta `git pull` en su carpeta.
 
+## Cambio de nombre (v1.3)
+
+Hasta la v1.2 el programa se llamaba MelloIncrementales. Para pasar a Aurora:
+
+1. Pulsa **⬆ Actualizar** en tu versión 1.2. Descargará todo y al final dirá que no pudo preparar la versión nueva: es normal, porque la 1.2 busca su `.exe` con el nombre antiguo. También puedes cerrar el programa y hacer `git pull` en su carpeta.
+2. Abre **`Aurora.exe`** una vez. Cierra la versión anterior, convierte tu `MelloIncrementales.ini` en `Aurora.ini` sin perder nada y borra los `.exe` antiguos.
+3. Los accesos directos a `MelloIncrementales.exe` dejan de funcionar: crea uno nuevo a `Aurora.exe`.
+
+Si descargas Aurora de nuevo en otra carpeta, copia dentro tu `MelloIncrementales.ini` y tu `Pasados.txt` antes de abrirlo: se convierten solos.
+
 ## Uso
 
-1. Ejecuta `MelloIncrementales.exe`. La primera vez crea `MelloIncrementales.ini` con los valores por defecto. También crea vacío `Pasados.txt`, la lista de juegos pasados. Los dos archivos se guardan en la carpeta del programa y son locales de cada equipo, así que no se suben al repositorio.
+1. Ejecuta `Aurora.exe`. La primera vez crea `Aurora.ini` con los valores por defecto. También crea vacío `Pasados.txt`, la lista de juegos pasados. Los dos archivos se guardan en la carpeta del programa y son locales de cada equipo, así que no se suben al repositorio.
 2. Elige la carpeta de tus juegos de una de estas dos formas:
    - desde **⚙ Ajustes → Biblioteca** (la rueda de abajo a la derecha): se guarda en el `.ini` y el listado se recarga al momento;
    - escribiéndola en `CarpetaJuegos` del `.ini`, por ejemplo `CarpetaJuegos=D:\Juegos\Pendientes`, y volviendo a abrir el programa.
 
    Si la carpeta configurada no existe, al arrancar te ofrece elegir otra. No se permiten carpetas del sistema, la raíz de un disco ni las carpetas de usuario, porque la limpieza renombra carpetas y borra archivos.
 
-La rueda **⚙ Ajustes** agrupa por secciones las opciones más habituales (Biblioteca, Al pasarte un juego, Limpieza, Steam, Ventana) y los **Créditos**; cada cambio se guarda al momento en el `.ini`. Cada opción del `.ini` lleva una explicación. Puedes cambiar el título, el archivo de pasados, qué hacer al marcar un juego como pasado (`papelera`, `borrar` o `mantener`), las reglas de limpieza, el país y el idioma de Steam, y el navegador.
+La rueda **⚙ Ajustes** agrupa por secciones las opciones más habituales (Biblioteca, Al pasarte un juego, Limpieza, Steam, Ventana) y los **Créditos**; cada cambio se guarda al momento en el `.ini`. Cada opción del `.ini` lleva una explicación. Puedes cambiar el tema, el archivo de pasados, qué hacer al marcar un juego como pasado (`papelera`, `borrar` o `mantener`), las reglas de limpieza, el país y el idioma de Steam, y el navegador.
 
 ## Estructura
 
 | Ruta | Contenido |
 |---|---|
-| `src/MelloIncrementales.cs` | Servidor local (HTTP en 127.0.0.1) y toda la lógica |
+| `src/Aurora.cs` | Servidor local (HTTP en 127.0.0.1) y toda la lógica |
 | `src/build.bat` | Script de compilación |
+| `src/aurora.ico`, `src/icono.ps1` | Icono del programa y el script que lo genera |
 | `_launcher/index.html` | Interfaz, que se abre en una ventana de Edge en modo aplicación |
 | `docs/propuestas.html` | Propuestas de diseño iniciales |
 
