@@ -87,7 +87,8 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   .tile{position:relative; cursor:pointer; transition:transform .25s cubic-bezier(.2,.8,.2,1); transform-style:preserve-3d; will-change:transform}
   .art{position:relative; aspect-ratio:460/215; border-radius:var(--radius); overflow:hidden; background:var(--tile);
     box-shadow:0 8px 20px #000; transition:box-shadow .25s, filter .3s}
-  .art img{width:100%; height:100%; object-fit:cover; display:block; animation:fadein .5s}
+  .art img{width:100%; height:100%; object-fit:cover; display:block}
+  .art img.fresh, .shotgrid img.fresh{animation:fadein .5s}   /* solo la primera vez que se ve cada imagen: al recargar no parpadea */
   @keyframes fadein{from{opacity:0}}
   .art::after{content:""; position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .2s;
     background:radial-gradient(circle at var(--mx,50%) var(--my,50%),#ffffff40,transparent 50%)}
@@ -167,7 +168,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   .shotgrid button{all:unset; position:relative; border-radius:10px; overflow:hidden; background:#0006; cursor:zoom-in;
     box-shadow:0 6px 16px #0009; transition:transform .2s, box-shadow .2s}
   .shotgrid button:hover{transform:scale(1.04); box-shadow:0 14px 30px #000; z-index:1}
-  .shotgrid img{width:100%; height:100%; object-fit:cover; display:block; animation:fadein .4s}
+  .shotgrid img{width:100%; height:100%; object-fit:cover; display:block}
   .shotgrid button[hidden], .shotgrid .plus[hidden]{display:none}
   .shotgrid .plus{position:absolute; inset:0; display:grid; place-items:center; background:#000a; font-size:22px; font-weight:700}
   /* Menú ⋯: lo que se usa poco (corregir el juego, imagen propia) fuera de la vista */
@@ -653,6 +654,32 @@ function markCurrent(){
 }
 
 // ---------- tarjetas ----------
+// ---------- Recargas suaves ----------
+// Las imágenes se funden solo la primera vez que aparecen; después, aunque se rehaga su caja, salen ya puestas.
+const shownImgs = new Set();
+function markFresh(root){
+  root.querySelectorAll(".art img, .shotgrid img").forEach(img => {
+    const u = img.getAttribute("src");
+    if(u && !shownImgs.has(u)){ shownImgs.add(u); img.classList.add("fresh"); }
+  });
+  return root;
+}
+// Firma de una caja recién hecha: si la que ya está en pantalla tiene la misma, se deja tal cual
+function withSig(el){ el.dataset.sig = el.className + "|" + el.title + "|" + el.innerHTML; return markFresh(el); }
+// Pone en la lista las cajas de "items" reutilizando las que no han cambiado y sin mover las que ya están en su sitio
+// (sacar y volver a meter una caja reinicia sus animaciones: eso era el parpadeo de cada recarga).
+function syncList(box, items, make){
+  const byId = new Map([...box.children].filter(c => c.dataset.id != null).map(c => [c.dataset.id, c]));
+  const want = items.map(g => {
+    const el = make(g), sig = el.className + "|" + el.title + "|" + el.innerHTML;
+    const old = byId.get(g.id);
+    if(old && old.dataset.sig === sig && !old.classList.contains("leaving")) return old;
+    el.dataset.sig = sig; return markFresh(el);
+  });
+  want.forEach((el, i) => { if(box.children[i] !== el) box.insertBefore(el, box.children[i] || null); });
+  while(box.children.length > want.length) box.lastElementChild.remove();
+}
+
 function pendingTile(g){
   const el=document.createElement("div");
   el.dataset.id = g.id; el.title = g.title;
@@ -768,6 +795,7 @@ function renderHero(){
     if(d && d.scrollHeight > d.clientHeight + 2){ d.classList.add("long"); d.title = "Clic para ver la descripción entera";
       d.onclick = () => { d.classList.toggle("open"); const sg = box.querySelector(".shotgrid"); if(sg) fitShots(sg); fit(); }; }
     if(nShots) sideGallery(box.querySelector(".now"), i.screenshots);
+    markFresh(box);   // portada y capturas: solo se funden si no se habían visto ya
     fit();
   });
 }
@@ -935,8 +963,8 @@ function render(newPassedTitle){
   // El juego de la caja de arriba se queda en su sitio de la cuadrícula; solo se marca con un borde (clase .current)
   renderHero();
   const pend = state.pending;
-  $("#pending").replaceChildren(...pend.map(pendingTile));
-  $("#passed").replaceChildren(...state.passed.map(g => passedTile(g, g.title === newPassedTitle)));
+  syncList($("#pending"), pend, pendingTile);
+  syncList($("#passed"), state.passed, g => passedTile(g, g.title === newPassedTitle));
   if(!pend.length) $("#pending").innerHTML = `<p class="empty">No hay más pendientes. ¡A por más!</p>`;
   $("#cPend").textContent = state.pending.length; $("#cPass").textContent = state.passed.length;
   fit();
@@ -972,7 +1000,7 @@ async function loadImage(g, passed, force){
   const r = await api("/api/image", {id:g.id, passed:passed?1:0, force:force?1:0}).catch(()=>({}));
   g.img = r.img || null; g.tried = true; if(r.title) g.title = r.title;
   const cur = document.querySelector(sel);
-  if(cur) cur.replaceWith(passed ? passedTile(g) : pendingTile(g));
+  if(cur) cur.replaceWith(withSig(passed ? passedTile(g) : pendingTile(g)));
   if(isHero(g, passed)){ $("#playing").dataset.key = ""; delete infoCache[(passed ? "p:" : "g:") + g.id]; renderHero(); fit(); }
   if(force && !g.img) toast(`No encontré "${g.title}" ni en Steam ni en GOG`, true);
 }
