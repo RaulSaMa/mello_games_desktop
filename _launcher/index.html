@@ -4,18 +4,41 @@
 <meta charset="utf-8">
 <title>Aurora</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230B1030'/%3E%3Cstop offset='1' stop-color='%232A1760'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%2338BDF8'/%3E%3Cstop offset='1' stop-color='%23A78BFA'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='256' height='256' rx='56' fill='url(%23a)'/%3E%3Cpath d='M34 178C78 96 128 160 222 76' stroke='url(%23b)' stroke-width='40' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='70' cy='62' r='12' fill='%23fff'/%3E%3C/svg%3E">
-<script>document.documentElement.dataset.theme = localStorage.getItem("tema") || "boreal";  // sin parpadeo al abrir</script>
+<script>
+// Tema sin parpadeo al abrir. "ciclo" = pasa por los cuatro temas, uno tras otro (ver applyTheme)
+const CYCLE = ["boreal", "clasica", "lavanda", "monograma"], CYCLE_MS = 3 * 60e3;   // = duración de la transición (ver CSS)
+const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
+(() => { const t = localStorage.getItem("tema") || "boreal", h = document.documentElement;
+  if(t === "ciclo"){ h.dataset.theme = cycleNow(); h.dataset.cycle = "1"; } else h.dataset.theme = t; })();
+</script>
 <style>
   /* ---- temas: se eligen en Ajustes → Ventana y se guardan en el .ini (Tema=) ---- */
+  /* Colores registrados como <color>: así el tema "ciclo" puede pasar de uno a otro fundiéndolos poco a poco */
+  @property --bg{syntax:"<color>"; inherits:true; initial-value:#070A1F}
+  @property --tile{syntax:"<color>"; inherits:true; initial-value:#161C44}
+  @property --text{syntax:"<color>"; inherits:true; initial-value:#E8EAFF}
+  @property --ok{syntax:"<color>"; inherits:true; initial-value:#38BDF8}
+  @property --ok-hi{syntax:"<color>"; inherits:true; initial-value:#7DD3FC}
+  @property --ok2{syntax:"<color>"; inherits:true; initial-value:#A78BFA}
+  @property --ink{syntax:"<color>"; inherits:true; initial-value:#04121F}
+  @property --g1{syntax:"<color>"; inherits:true; initial-value:#38BDF8}
+  @property --g2{syntax:"<color>"; inherits:true; initial-value:#38BDF8}
+  @property --b1{syntax:"<color>"; inherits:true; initial-value:#38BDF8}
+  @property --b2{syntax:"<color>"; inherits:true; initial-value:#A78BFA}
+  @property --b3{syntax:"<color>"; inherits:true; initial-value:#6366F1}
   :root{ --muted:#8e8e96; --radius:12px;
     --bg:#070A1F; --tile:#161C44; --text:#E8EAFF; --ok:#38BDF8; --ok-hi:#7DD3FC; --ok2:#A78BFA; --ink:#04121F;
-    --grad:linear-gradient(120deg,#38BDF8,#38BDF8); --b1:#38BDF8; --b2:#A78BFA; --b3:#6366F1; }
+    --g1:#38BDF8; --g2:#38BDF8; --grad:linear-gradient(120deg,var(--g1),var(--g2)); --b1:#38BDF8; --b2:#A78BFA; --b3:#6366F1; }
   html[data-theme="clasica"]{ --bg:#000; --tile:#1C1C24; --text:#F5F5F7; --ok:#7DD3FC; --ok-hi:#BAE6FD; --ok2:#8B5CF6; --ink:#0B0820;
-    --grad:linear-gradient(120deg,#7DD3FC,#A78BFA); --b1:#38BDF8; --b2:#8B5CF6; --b3:#7DD3FC; }
+    --g1:#7DD3FC; --g2:#A78BFA; --b1:#38BDF8; --b2:#8B5CF6; --b3:#7DD3FC; }
   html[data-theme="lavanda"]{ --bg:#0A0616; --tile:#1F1538; --text:#F5F3FF; --ok:#A5F3FC; --ok-hi:#CFFAFE; --ok2:#7C3AED; --ink:#0A0616;
-    --grad:linear-gradient(120deg,#A5F3FC,#C4B5FD); --b1:#7C3AED; --b2:#67E8F9; --b3:#8B5CF6; }
+    --g1:#A5F3FC; --g2:#C4B5FD; --b1:#7C3AED; --b2:#67E8F9; --b3:#8B5CF6; }
   html[data-theme="monograma"]{ --bg:#000; --tile:#18181F; --text:#FAFAFA; --ok:#67E8F9; --ok-hi:#A5F3FC; --ok2:#C084FC; --ink:#0A0A12;
-    --grad:linear-gradient(90deg,#67E8F9,#C084FC); --b1:#67E8F9; --b2:#C084FC; --b3:#6366F1; }
+    --g1:#67E8F9; --g2:#C084FC; --b1:#67E8F9; --b2:#C084FC; --b3:#6366F1; }
+  /* Tema ciclo: siempre en transición. Cada 3 minutos pasa al siguiente tema y la mezcla dura esos mismos 3 minutos,
+     así nunca se queda quieto (vuelta completa: 12 minutos). Si cambias CYCLE_MS, cambia también este tiempo. */
+  html[data-cycle]{ transition:--bg 180s linear, --tile 180s linear, --text 180s linear, --ok 180s linear, --ok-hi 180s linear,
+    --ok2 180s linear, --ink 180s linear, --g1 180s linear, --g2 180s linear, --b1 180s linear, --b2 180s linear, --b3 180s linear }
   *{box-sizing:border-box}
   html,body{height:100%}
   body{margin:0; overflow:hidden; color:var(--text); background:var(--bg); transition:background .5s; display:flex; flex-direction:column;
@@ -221,8 +244,10 @@
     filter:drop-shadow(0 0 18px color-mix(in srgb,var(--ok) 35%,transparent)); animation:aurora 14s ease-in-out infinite alternate}
   @keyframes aurora{from{background-position:0% 50%} to{background-position:100% 50%}}
   @media (prefers-reduced-motion: reduce){ #brand .word{animation:none; background-position:50% 50%} }
-  .opts.themes{grid-template-columns:repeat(4,1fr)}
+  .opts.themes{grid-template-columns:repeat(5,1fr)}
   .opt .sw{display:block; height:30px; border-radius:8px; border:1px solid #ffffff1a; margin-bottom:4px}
+  .opt .sw.cyc{background:linear-gradient(90deg,#38BDF8,#A78BFA,#7C3AED,#67E8F9,#C084FC,#38BDF8); background-size:300% 100%; animation:swcyc 8s linear infinite}
+  @keyframes swcyc{to{background-position:300% 0}}
   #setBg{position:fixed; inset:0; z-index:40; background:#000a; backdrop-filter:blur(6px); opacity:0; pointer-events:none; transition:opacity .25s}
   #settings{position:fixed; left:50%; top:50%; z-index:41; width:min(860px,94vw); height:min(580px,90vh); transform:translate(-50%,-48%) scale(.97);
     opacity:0; pointer-events:none; transition:opacity .25s, transform .3s cubic-bezier(.2,.8,.2,1);
@@ -445,6 +470,7 @@
           <button class="opt" data-v="boreal"><i class="sw" style="background:linear-gradient(90deg,#0B1030 0 34%,#38BDF8 34% 67%,#A78BFA 67%)"></i><b>Noche boreal</b><span>Azul marino, celeste y lila.</span></button>
           <button class="opt" data-v="lavanda"><i class="sw" style="background:linear-gradient(90deg,#120B24 0 34%,#7C3AED 34% 67%,#A5F3FC 67%)"></i><b>Amanecer lavanda</b><span>Morado con brillo celeste.</span></button>
           <button class="opt" data-v="monograma"><i class="sw" style="background:linear-gradient(90deg,#0A0A12 0 34%,#67E8F9 34% 67%,#C084FC 67%)"></i><b>Monograma</b><span>Negro con celeste y violeta.</span></button>
+          <button class="opt" data-v="ciclo"><i class="sw cyc"></i><b>Ciclo boreal</b><span>Siempre en movimiento: va fundiendo muy despacio un tema con el siguiente (vuelta completa en 12 minutos).</span></button>
         </div>
       </div>
       <div class="field">
@@ -875,7 +901,22 @@ const aliveTimer = setInterval(async () => {
   } catch { if(++aliveFails >= 3 && !updating){ clearInterval(aliveTimer); closeWindow(); } }
 }, 1000);
 let cfg = {onPassed:"mantener"};
-function applyTheme(t){ if(!t) return; document.documentElement.dataset.theme = t; try{ localStorage.setItem("tema", t); }catch{} }
+let cycleTimer = null;
+function applyTheme(t){
+  if(!t) return;
+  const h = document.documentElement;
+  try{ localStorage.setItem("tema", t); }catch{}
+  if(t === "ciclo"){
+    if(!h.dataset.cycle){ h.dataset.cycle = "1"; }
+    h.dataset.theme = cycleNow();
+    if(!cycleTimer) cycleTimer = setInterval(() => { const n = cycleNow(); if(h.dataset.theme !== n) h.dataset.theme = n; }, 2000);
+  } else {
+    clearInterval(cycleTimer); cycleTimer = null;
+    delete h.dataset.cycle;            // los demás temas cambian al momento, sin transición
+    h.dataset.theme = t;
+  }
+}
+if(document.documentElement.dataset.cycle) applyTheme("ciclo");
 api("/api/config").then(c => { cfg = c; applyTheme(c.theme); if(c.particles != null) setStarDensity(c.particles); }).catch(() => {});
 
 // ---------- Ajustes ----------

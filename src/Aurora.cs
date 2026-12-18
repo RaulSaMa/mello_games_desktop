@@ -1,4 +1,4 @@
-// Aurora: lanzador local de juegos pendientes.
+﻿// Aurora: lanzador local de juegos pendientes.
 // Servidor HTTP mínimo en 127.0.0.1 que sirve la interfaz (_launcher\index.html)
 // y abre una ventana de Edge en modo aplicación. Se cierra solo al cerrar la ventana.
 using System;
@@ -42,8 +42,8 @@ public class Db
 // Configuración leída de Aurora.ini (junto al .exe). Si no existe se crea con estos valores.
 public class Config
 {
-    public static readonly string[] Themes = { "clasica", "boreal", "lavanda", "monograma" };
-    public string Theme = "boreal";            // clasica | boreal | lavanda | monograma
+    public static readonly string[] Themes = { "clasica", "boreal", "lavanda", "monograma", "ciclo" };
+    public string Theme = "boreal";            // clasica | boreal | lavanda | monograma | ciclo (pasa por los cuatro)
     public string GamesFolder = "";            // vacío = carpeta del programa
     public string[] OtherFolders = new string[0]; // más carpetas de juegos, de solo lectura (p. ej. la biblioteca de Steam)
     public string PasadosFile = "Pasados.txt"; // relativo a GamesFolder o ruta completa
@@ -228,6 +228,7 @@ public class Config
             ";   boreal    = Noche boreal (azul marino, celeste y lila)",
             ";   lavanda   = Amanecer lavanda (morado con brillo celeste)",
             ";   monograma = Monograma (negro con celeste y violeta)",
+            ";   ciclo     = Ciclo boreal (funde muy despacio un tema con el siguiente, sin parar)",
             "Tema=" + Theme,
             "; Estrellas del fondo, en % de la cantidad normal: 0 = ninguna, 100 = normal, 1000 = máximo.",
             "Particulas=" + Particles,
@@ -410,7 +411,7 @@ public static class App
     }
 
     // ---------- Actualizaciones (solo si el programa está dentro de un clon de git) ----------
-    public const string AppVersion = "1.5";
+    public const string AppVersion = "1.6";
     static string GitExe;                       // null = sin git o sin .git: no hay actualizaciones
     static readonly object UpdLock = new object();
     static bool updBusy;
