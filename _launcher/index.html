@@ -268,7 +268,8 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
     filter:drop-shadow(0 0 18px color-mix(in srgb,var(--ok) 35%,transparent)); animation:aurora 14s ease-in-out infinite alternate}
   @keyframes aurora{from{background-position:0% 50%} to{background-position:100% 50%}}
   @media (prefers-reduced-motion: reduce){ #brand .word{animation:none; background-position:50% 50%} }
-  .opts.themes{grid-template-columns:repeat(5,1fr)}
+  .opts.themes{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+  .opts.themes .sw{height:44px}
   .opt .sw{display:block; height:30px; border-radius:8px; border:1px solid #ffffff1a; margin-bottom:4px}
   .opt .sw.cyc{background:linear-gradient(90deg,#38BDF8,#A78BFA,#7C3AED,#67E8F9,#C084FC,#38BDF8); background-size:300% 100%; animation:swcyc 8s linear infinite}
   @keyframes swcyc{to{background-position:300% 0}}
@@ -416,6 +417,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
     <button data-p="pasados">🏆 Al pasarte un juego</button>
     <button data-p="limpieza">🧹 Limpieza</button>
     <button data-p="steam">🎮 Tiendas</button>
+    <button data-p="temas">🎨 Temas</button>
     <button data-p="ventana">🖥️ Ventana</button>
     <span class="spacer"></span>
     <button data-p="creditos">✨ Créditos</button>
@@ -504,11 +506,10 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
       </div>
     </div>
 
-    <div class="set-page" data-p="ventana">
-      <h3>Ventana</h3>
-      <p class="lead">Aspecto y forma de abrir el programa.</p>
+    <div class="set-page" data-p="temas">
+      <h3>Temas</h3>
+      <p class="lead">Los colores de Aurora. El cambio se ve al momento.</p>
       <div class="field">
-        <label>Tema</label>
         <div class="opts themes" data-k="tema">
           <button class="opt" data-v="clasica"><i class="sw" style="background:linear-gradient(90deg,#07070D 0 34%,#7DD3FC 34% 67%,#8B5CF6 67%)"></i><b>Aurora clásica</b><span>Celeste y morado a partes iguales.</span></button>
           <button class="opt" data-v="boreal"><i class="sw" style="background:linear-gradient(90deg,#0B1030 0 34%,#38BDF8 34% 67%,#A78BFA 67%)"></i><b>Noche boreal</b><span>Azul marino, celeste y lila.</span></button>
@@ -517,6 +518,11 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
           <button class="opt" data-v="ciclo"><i class="sw cyc"></i><b>Ciclo boreal</b><span>Siempre en movimiento: va fundiendo un tema con el siguiente (un minuto por tema, vuelta completa en 4).</span></button>
         </div>
       </div>
+    </div>
+
+    <div class="set-page" data-p="ventana">
+      <h3>Ventana</h3>
+      <p class="lead">Aspecto y forma de abrir el programa.</p>
       <div class="field">
         <label for="sParticles">Estrellas del fondo <span id="sParticlesVal" class="rangeval"></span></label>
         <input type="range" id="sParticles" class="range" min="0" max="1000" step="10">
