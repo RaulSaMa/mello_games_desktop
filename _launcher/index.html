@@ -141,6 +141,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   @keyframes live{70%{box-shadow:0 0 0 9px transparent}}
   .now .tile .art{border-radius:14px}
   .now h3{margin:0; font-size:32px; line-height:1.15; letter-spacing:-.01em}
+  .now h3 .rename{width:100%; font:inherit; letter-spacing:inherit; padding:2px 10px; box-sizing:border-box}
   .now .desc{margin:0; color:#d1d1d6; font-size:16px; line-height:1.55; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden}
   .chips{display:flex; flex-wrap:wrap; gap:6px}
   .chips span{font-size:12px; padding:3px 10px; border-radius:999px; background:#ffffff14; color:#d1d1d6}
@@ -711,6 +712,7 @@ function renderHero(){
           <span class="menu" hidden>
             <button data-a="fix">✎ ${i.appId ? "No es este juego: corregir" : "Buscar el juego a mano"}</button>
             <button data-a="img">🖼 Poner una imagen propia</button>
+            <button data-a="rename">✏️ Cambiar el nombre</button>
             ${passed ? `<button data-a="unpass" class="danger">🗑 Quitar de pasados</button>` : ""}
           </span></span>
       </div></div></div>`;
@@ -734,6 +736,7 @@ function renderHero(){
       menu.hidden = true;
       if(a === "fix"){ openFix(g, passed); return; }
       if(a === "img"){ customImage(g, passed); return; }
+      if(a === "rename"){ renameGame(g, passed, box.querySelector(".now h3")); return; }
       if(a === "play") launch(g, tile);
       if(a === "done") armButton(b, () => markDone(g, document.querySelector(`#pending [data-id="${CSS.escape(g.id)}"]`)));
       if(a === "folder"){ const r = await api("/api/folder",{id:g.id}); if(!r.ok) toast(r.error,true); }
@@ -832,6 +835,27 @@ async function applyFix(g, passed, appid){
   if(!r.ok){ toast(r.error || "No se pudo corregir", true); searchFix(g, passed); return; }
   state = r.state; render();
   toast(`✓ ${reopenSheet(g, passed).title}`);
+}
+// Cambiar el nombre: el título de arriba se vuelve un campo de texto. Enter guarda, Esc cancela.
+function renameGame(g, passed, h3){
+  if(!h3 || h3.querySelector("input")) return;
+  h3.innerHTML = `<input class="inp rename" spellcheck="false" maxlength="120">`;
+  const inp = h3.querySelector("input"); inp.value = g.title; inp.focus(); inp.select();
+  let done = false;
+  const finish = async save => {
+    if(done) return; done = true;
+    const t = inp.value.trim();
+    if(!save || !t || t === g.title){ h3.textContent = g.title; return; }
+    const r = await api("/api/rename", {id:g.id, passed:passed?1:0, title:t}).catch(() => ({error:"Sin conexión"}));
+    if(!r.ok){ toast(r.error || "No se pudo cambiar el nombre", true); h3.textContent = g.title; return; }
+    delete infoCache[(passed ? "p:" : "g:") + g.id];
+    state = r.state; sel = {id: r.id, passed};
+    $("#playing").dataset.key = "";
+    render(); toast(`✓ Ahora se llama «${t}»`);
+  };
+  inp.onkeydown = e => { e.stopPropagation(); if(e.key === "Enter") finish(true); if(e.key === "Escape") finish(false); };
+  inp.onblur = () => finish(true);
+  inp.onclick = e => e.stopPropagation();
 }
 // Quitar un juego de pasados (⋯ en la caja de arriba). Si su carpeta sigue en la biblioteca, vuelve a pendientes.
 async function unpass(g){

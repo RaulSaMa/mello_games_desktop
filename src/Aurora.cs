@@ -24,6 +24,7 @@ public class GameEntry
     public string LastPlayed { get; set; } // ISO 8601, al lanzar desde la app
     public string Root { get; set; }       // carpeta que lo contiene; null = la carpeta principal
     public bool Steam { get; set; }        // instalado con Steam: se abre con steam:// y AppId de su manifiesto
+    public bool CustomTitle { get; set; }  // nombre puesto a mano (⋯ → Cambiar el nombre): las tiendas ya no lo cambian
 }
 
 public class PassedEntry
@@ -418,7 +419,7 @@ public static class App
     }
 
     // ---------- Actualizaciones (solo si el programa está dentro de un clon de git) ----------
-    public const string AppVersion = "1.13";
+    public const string AppVersion = "1.14";
     static string GitExe;                       // null = sin git o sin .git: no hay actualizaciones
     static readonly object UpdLock = new object();
     static bool updBusy;
@@ -989,6 +990,7 @@ public static class App
                         case "/api/reload": Scan(); result = State(); break;
                         case "/api/launch": result = Launch(Arg(args, "id")); break;
                         case "/api/done": result = MarkDone(Arg(args, "id")); break;
+                        case "/api/rename": result = RenameGame(Arg(args, "id"), Arg(args, "passed") == "1", Arg(args, "title")); break;
                         case "/api/removepassed": result = RemovePassed(Arg(args, "title")); break;
                         case "/api/addpassed": result = AddPassed(Arg(args, "title"), Arg(args, "appid")); break;
                         case "/api/setappid": result = SetAppId(Arg(args, "id"), Arg(args, "passed") == "1", Arg(args, "appid")); break;
@@ -1078,6 +1080,35 @@ public static class App
         bool back = db.Games.Any(kv => Norm(kv.Key) == Norm(title) || Norm(kv.Value.Title) == Norm(title));
         Log("INFO", "Quitado de pasados: " + title + (back ? " (su carpeta sigue: vuelve a pendientes)" : ""));
         return new { ok = true, back, state = State() };
+    }
+
+    // ⋯ → Cambiar el nombre. Pendiente: se guarda como nombre propio (ya no lo cambian las tiendas).
+    // Pasado: se cambia su línea en Pasados.txt, y también el nombre del juego de la biblioteca que lo tenga.
+    static object RenameGame(string id, bool passed, string title)
+    {
+        title = Regex.Replace(title ?? "", @"\s+", " ").Trim();
+        if (title.Length == 0) return new { ok = false, error = "Escribe el nombre" };
+        if (title.Length > 120) return new { ok = false, error = "Nombre demasiado largo" };
+        var pasados = ReadPasados();
+        if (!passed) {
+            GameEntry g; if (!db.Games.TryGetValue(id ?? "", out g)) return new { ok = false, error = "Juego desconocido" };
+            if (pasados.Any(t => SameTitle(t, title))) return new { ok = false, error = "Ya hay un juego pasado con ese nombre" };
+            Log("INFO", "[" + id + "] Nombre cambiado a mano: \"" + g.Title + "\" → \"" + title + "\"");
+            g.Title = title; g.CustomTitle = true;
+            SaveDb();
+            return new { ok = true, id, state = State() };
+        }
+        if (!pasados.Any(t => SameTitle(t, id))) return new { ok = false, error = "\"" + id + "\" no está en pasados" };
+        if (!SameTitle(id, title) && pasados.Any(t => SameTitle(t, title))) return new { ok = false, error = "Ya hay un juego pasado con ese nombre" };
+        var lines = File.ReadAllLines(PasadosPath, Encoding.UTF8).Select(l => l.Trim().Length > 0 && SameTitle(l.Trim(), id) ? title : l).ToList();
+        try { File.WriteAllLines(PasadosPath, lines, new UTF8Encoding(false)); }
+        catch (Exception ex) { return new { ok = false, error = "No pude guardar: " + ex.Message }; }
+        PassedEntry p;
+        if (db.Passed.TryGetValue(Norm(id), out p)) { db.Passed.Remove(Norm(id)); db.Passed[Norm(title)] = p; }
+        foreach (var g in db.Games.Values.Where(x => Norm(x.Title) == Norm(id))) { g.Title = title; g.CustomTitle = true; }   // sigue contando como pasado
+        SaveDb();
+        Log("INFO", "Pasado renombrado a mano: \"" + id + "\" → \"" + title + "\"");
+        return new { ok = true, id = title, state = State() };
     }
 
     static bool SameTitle(string a, string b)
@@ -1587,7 +1618,7 @@ public static class App
         if (passed) { p.AppId = appId; p.ImageTried = true; if (img != null) p.Img = img; }
         else {
             g.AppId = appId; g.ImageTried = true;
-            if (img != null) { g.Img = img; if (!string.IsNullOrEmpty(steamName)) g.Title = steamName; }
+            if (img != null) { g.Img = img; if (!string.IsNullOrEmpty(steamName) && !g.CustomTitle) g.Title = steamName; }
         }
         SaveDb();
         return new { img = ImgUrl(img), title = g != null ? g.Title : id };
@@ -2109,7 +2140,7 @@ public static class App
             GameEntry g; if (!db.Games.TryGetValue(id, out g)) return new { ok = false, error = "Juego desconocido" };
             if (g.Steam && !Regex.IsMatch(appId, @"^\d{1,10}$")) return new { ok = false, error = "Este juego se abre con Steam: necesita su AppID de Steam" };
             g.AppId = appId; g.Img = null; g.ImageTried = false;
-            if (appId == NoStore) g.Title = PrettyName(id);   // vuelve al nombre de la carpeta (el de la tienda era de otro juego)
+            if (appId == NoStore && !g.CustomTitle) g.Title = PrettyName(id);   // vuelve al nombre de la carpeta (el de la tienda era de otro juego)
         }
         Log("INFO", "[" + id + "] Corregido a mano: " + (appId == NoStore ? "no está en ninguna tienda" : StoreLabel(appId) + " " + appId));
         FetchImage(id, passed, true);   // portada y nombre de la tienda
