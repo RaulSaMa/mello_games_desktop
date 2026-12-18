@@ -78,7 +78,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   /* Instalados, Pendientes y Pasados van en una zona con scroll que se mueve arrastrando con el ratón */
   /* Margen interior para que el zoom, la inclinación y la sombra de las cajas no se corten en los bordes;
      el margen negativo lo compensa para que la zona siga en el mismo sitio */
-  #lists{flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:14px 22px 48px; margin:-14px -22px 0; cursor:grab; scrollbar-width:none}
+  #lists{flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:22px 40px 56px; margin:-22px -40px 0; cursor:grab; scrollbar-width:none}
   #lists::-webkit-scrollbar{display:none}   /* sin barra: se mueve con la rueda o arrastrando */
   #lists.dragging{cursor:grabbing; user-select:none}
   #lists.dragging .tile{pointer-events:none}
@@ -101,7 +101,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   .art::after{content:""; position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .2s;
     background:radial-gradient(circle at var(--mx,50%) var(--my,50%),#ffffff40,transparent 50%)}
   .tile:hover .art::after{opacity:1}
-  .pending:hover .art{box-shadow:0 30px 60px #000,0 0 0 1px #ffffff40}
+  .pending:hover .art{box-shadow:0 18px 32px -8px #000,0 0 0 1px #ffffff40}
   .chip-btn{position:absolute; top:8px; z-index:2; border:0; border-radius:999px; padding:5px 11px;
     font-weight:700; font-size:12px; font-family:inherit; cursor:pointer; background:#000a; color:#fff; backdrop-filter:blur(10px);
     opacity:0; transform:translateY(-4px); transition:opacity .2s, transform .2s, background .2s}
@@ -110,11 +110,11 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   .info{left:8px; width:26px; height:26px; padding:0; display:grid; place-items:center; font-size:14px} .info:hover{background:#fff; color:#000}
   /* Juego en portada: borde con el color del tema; si está en marcha, además late suave */
   .tile.current .art{box-shadow:0 0 0 3px var(--ok), 0 0 22px color-mix(in srgb,var(--ok) 45%,transparent), 0 8px 20px #000}
-  .tile.current:hover .art{box-shadow:0 0 0 3px var(--ok-hi), 0 0 28px color-mix(in srgb,var(--ok) 55%,transparent), 0 30px 60px #000}
+  .tile.current:hover .art{box-shadow:0 0 0 3px var(--ok-hi), 0 0 28px color-mix(in srgb,var(--ok) 55%,transparent), 0 18px 32px -8px #000}
   .tile.current.running .art{animation:curglow 2.4s ease-in-out infinite}
   @keyframes curglow{50%{box-shadow:0 0 0 3px var(--ok-hi), 0 0 34px color-mix(in srgb,var(--ok) 65%,transparent), 0 8px 20px #000}}
   .tile.launching .art{animation:pulse .9s}
-  @keyframes pulse{50%{box-shadow:0 0 0 5px #ffffffaa,0 30px 60px #000}}
+  @keyframes pulse{50%{box-shadow:0 0 0 5px #ffffffaa,0 18px 32px -8px #000}}
 
   /* Sin portada: solo el nombre, limpio */
   .noimg .art{display:grid; place-items:center; text-align:center; padding:12px 18px; background:linear-gradient(135deg,var(--tile),color-mix(in srgb,var(--tile) 60%,#000))}
@@ -125,11 +125,11 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   .passed{cursor:pointer}   /* se pueden pulsar: suben a la caja de arriba */
   .passed .art{filter:grayscale(1) brightness(.45)}
   .now > .tile.passed .art{filter:none}   /* en la caja de arriba, a todo color */
-  .passed:hover .art{filter:grayscale(.15) brightness(.95); box-shadow:0 20px 40px #000,0 0 0 1px color-mix(in srgb,var(--ok2) 50%,transparent)}
+  .passed:hover .art{filter:grayscale(.15) brightness(.95); box-shadow:0 12px 24px -6px #000,0 0 0 1px color-mix(in srgb,var(--ok2) 50%,transparent)}
 
   /* Pendientes: tamaño de pasados, a todo color */
   .wanted{cursor:pointer}
-  .wanted:hover .art{box-shadow:0 20px 40px #000,0 0 0 1px color-mix(in srgb,var(--ok) 55%,transparent)}
+  .wanted:hover .art{box-shadow:0 12px 24px -6px #000,0 0 0 1px color-mix(in srgb,var(--ok) 55%,transparent)}
   /* Caja para añadir un pendiente: al final de la lista, con el mismo tamaño */
   .addtile .art{background:transparent; box-shadow:none; border:2px dashed #ffffff30; color:#ffffff80; box-sizing:border-box;
     transition:border-color .2s, color .2s, background .2s}
