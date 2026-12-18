@@ -161,7 +161,7 @@ const cycleNow = () => CYCLE[Math.floor(Date.now() / CYCLE_MS) % CYCLE.length];
   @media (max-width:1300px){ .now, .now.noshots{grid-template-columns:auto minmax(0,1fr)} .now .shotgrid{display:none} }
   /* contain:size → la rejilla no aporta altura: ocupa el alto que marcan portada y ficha, y lo que no cabe se oculta */
   /* Mosaico 4×2 (2×2 si hay 4 o menos) ajustado al alto de la caja; el tamaño de las celdas lo calcula fitShots */
-  .shotgrid{position:relative; display:grid; gap:10px; align-content:center; justify-content:start; align-self:stretch; contain:size}
+  .shotgrid{position:relative; display:grid; gap:10px; align-content:center; justify-content:center; align-self:stretch; contain:size}
   .shotgrid button{all:unset; position:relative; border-radius:10px; overflow:hidden; background:#0006; cursor:zoom-in;
     box-shadow:0 6px 16px #0009; transition:transform .2s, box-shadow .2s}
   .shotgrid button:hover{transform:scale(1.04); box-shadow:0 14px 30px #000; z-index:1}
