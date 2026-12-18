@@ -439,7 +439,7 @@ public static class App
     }
 
     // ---------- Actualizaciones (solo si el programa está dentro de un clon de git) ----------
-    public const string AppVersion = "1.19";
+    public const string AppVersion = "1.20";
     static string GitExe;                       // null = sin git o sin .git: no hay actualizaciones
     static readonly object UpdLock = new object();
     static bool updBusy;
@@ -1774,8 +1774,10 @@ public static class App
         if (!Regex.IsMatch(appId, @"^\d{1,10}$")) return new { error = "Sin datos de la tienda" };
         Directory.CreateDirectory(Path.Combine(DataDir, "info"));
         string cache = Path.Combine(DataDir, "info", appId + ".json");
-        if (File.Exists(cache) && (DateTime.Now - File.GetLastWriteTime(cache)).TotalDays < 14)
-            return Json.DeserializeObject(File.ReadAllText(cache, Encoding.UTF8));
+        if (File.Exists(cache) && (DateTime.Now - File.GetLastWriteTime(cache)).TotalDays < 14) {
+            var cached = Json.DeserializeObject(File.ReadAllText(cache, Encoding.UTF8)) as Dictionary<string, object>;
+            if (cached != null && cached.ContainsKey("trailers")) return cached;   // las de antes de la 1.20 no traen tráileres: se piden otra vez
+        }
 
         var details = GetJson("https://store.steampowered.com/api/appdetails?appids=" + appId + "&l=" + cfg.SteamLanguage + "&cc=" + cfg.SteamCountry);
         var entry = details[appId] as Dictionary<string, object>;
@@ -1784,8 +1786,14 @@ public static class App
         Func<string, object> get = k => d.ContainsKey(k) ? d[k] : null;
 
         var genres = (get("genres") as object[] ?? new object[0]).Cast<Dictionary<string, object>>().Select(x => x["description"] as string).ToArray();
-        var shots = (get("screenshots") as object[] ?? new object[0]).Cast<Dictionary<string, object>>().Take(8)
-            .Select(x => new Dictionary<string, object> { { "thumb", x["path_thumbnail"] }, { "full", x["path_full"] } }).ToArray();
+        // Hasta 2 tráileres (primero los destacados) en las primeras casillas y luego capturas, 8 en total
+        var movies = (get("movies") as object[] ?? new object[0]).OfType<Dictionary<string, object>>()
+            .OrderByDescending(m => m.ContainsKey("highlight") && true.Equals(m["highlight"]))
+            .Select(m => new { m, url = MovieUrl(m), thumb = m.ContainsKey("thumbnail") ? m["thumbnail"] as string : null })
+            .Where(x => x.url != null && x.thumb != null).Take(2)
+            .Select(x => new Dictionary<string, object> { { "thumb", x.thumb }, { "full", x.thumb }, { "video", x.url } }).ToArray();
+        var shots = movies.Concat((get("screenshots") as object[] ?? new object[0]).Cast<Dictionary<string, object>>().Take(8 - movies.Length)
+            .Select(x => new Dictionary<string, object> { { "thumb", x["path_thumbnail"] }, { "full", x["path_full"] } })).ToArray();
         var rel = get("release_date") as Dictionary<string, object>;
         var price = get("price_overview") as Dictionary<string, object>;
         var devs = get("developers") as object[];
@@ -1799,11 +1807,23 @@ public static class App
             { "header", get("header_image") }, { "release", rel != null ? rel["date"] : null },
             { "developers", devs != null ? string.Join(", ", devs.Cast<string>()) : null },
             { "price", true.Equals(get("is_free")) ? "Gratis" : price != null ? price["final_formatted"] : null },
-            { "genres", genres }, { "screenshots", shots },
+            { "genres", genres }, { "screenshots", shots }, { "trailers", movies.Length },
             { "recommendations", recommendations }
         };
         File.WriteAllText(cache, Json.Serialize(info), new UTF8Encoding(false));
         return info;
+    }
+
+    // Vídeo de un tráiler de Steam: mp4 o webm (mejor calidad primero); los más nuevos solo traen HLS
+    static string MovieUrl(Dictionary<string, object> m)
+    {
+        foreach (var kind in new[] { "mp4", "webm" }) {
+            var v = m.ContainsKey(kind) ? m[kind] as Dictionary<string, object> : null;
+            if (v == null) continue;
+            foreach (var q in new[] { "max", "480" })
+                if (v.ContainsKey(q) && v[q] is string) return Regex.Replace((string)v[q], "^http:", "https:");
+        }
+        return m.ContainsKey("hls_h264") ? m["hls_h264"] as string : null;
     }
 
     static object OpenFolder(string id)
